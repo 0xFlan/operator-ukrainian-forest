@@ -5,6 +5,11 @@ Ukrainian Forest standalone map companion. The map uses OPERATOR: Modded
 Operations for Cerberus presentation, verified package loading, player flow,
 PVE, PVP, restart, and teardown.
 
+Related public projects:
+
+- [Required OPERATOR: Modded Operations framework](https://github.com/0xFlan/operator-modded-operations)
+- [OPERATOR map-modding guide and reusable skill](https://github.com/0xFlan/operator-map-modding-guide)
+
 The repository source tree does not store the 630 MB dependency bundle as a
 normal Git blob. Authorized release archives belong on the GitHub Releases
 page. Supply authorized source assets in a local Unity project when you rebuild
