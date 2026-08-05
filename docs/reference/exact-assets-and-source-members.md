@@ -8,6 +8,8 @@ contains these principal members:
 | Member | Purpose |
 | --- | --- |
 | `ObserveLoadedScene` | Exact scene and marker gate. |
+| `ProcessStandalonePackageScene` | Ordered standalone application. It enables Forest sight blockers before the applied state. |
+| `ConfigureForestVegetationVisionBlockers` | Enables and verifies exactly 274 authored barberry `AI Collider` trigger children on `AI_VisionBlock`. |
 | `ApplyBundledNativeMaterialLibrary` | Resident shader and proxy binding. |
 | `FindNativeMaterialShader` | Selects `BotD_Graph_Lit_TranslucentAlphaCutoff` for `Pine_Needle` and `SeedMesh_Tree_Bark` for both opaque pine slots. |
 | `CopyBundleMaterialProperties` | Active proxy-to-resident texture transfer. It includes the exact `Normal_vegetation` and `mask_vegetation` destinations. |
@@ -20,6 +22,12 @@ contains these principal members:
 | `ApplyAuthoredTreeGrounding` | Reuse authoring datum after TerrainData bind. |
 | `LogStandaloneWorldContract` | Exact Forest diagnostic. It writes `valid=True/False` from renderer, collider, marker, pine, and A* counts. Generic framework terrain and actor gates remain authoritative. |
 | `ResetStandalonePlayerHandoffState` | Repeat-generation reset. |
+
+Modded Operations member `ConfigureStandaloneBotDetails` consumes the
+manifest `pveAiProfile`. Operator Mod API type
+`ModdedPveAiProfileDefinition` owns its immutable values. The exact current
+profile and native offset/RVA evidence are in
+[Forest PVE AI geometry, sight, and search profile](../gameplay/forest-pve-ai-geometry-and-sight.md).
 
 ## Builder source
 
@@ -41,6 +49,7 @@ owns the targeted pine import and preview gates.
 | `NATIVE_PERIMETER_FOREST` | Render-buffer foliage. |
 | `NATIVE_MATERIAL_LIBRARY` | Inactive portable material templates. |
 | `NATIVE_TRUNK_GROUND_DATUM_ONE_SIXTH` | Per-tree runtime grounding datum. |
+| `AI Collider` | Barberry child with trigger `CapsuleCollider` on layer 18, `AI_VisionBlock`; 274 exact instances. |
 
 ## Package paths
 

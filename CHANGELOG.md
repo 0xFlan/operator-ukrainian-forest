@@ -1,5 +1,26 @@
 # Changelog
 
+## Map package 0.3.18 and companion 0.4.16 (candidate)
+
+- Upgrade the manifest to schema version 2 and require Modded Operations
+  `0.3.19` with Operator Mod API `0.2.0-alpha.3`.
+- Add the PVE-only `dense-forest-balanced-v1` profile: 45 m detection range,
+  90-degree FOV, native-prefab maximum effective range, 38 m native wander,
+  communications enabled, and counter-suppression disabled.
+- Derive the values from the exact 70 by 140 m playable volume and measured
+  player-to-enemy marker gaps. The nearest solo gap is 78.87 m and its half
+  distance is 39.44 m.
+- Restore every authored barberry `AI Collider` trigger on OPERATOR layer 18,
+  `AI_VisionBlock`, before the Forest publishes readiness. Require exactly
+  118 direct and 156 perimeter blockers, for 274 total.
+- Preserve the shipped `RaidManager.ServerSpawnAI(false)` population route,
+  native AI prefab timing, weapons, projectile damage, and accuracy. Do not
+  change PVP, vanilla operations, or another map package.
+- Keep both Unity bundles byte-identical to package 0.3.17. The candidate
+  changes only the manifest and managed runtime artifacts.
+- Add exact geometry, native RVA/offset, schema, sight-layer, search-movement,
+  diagnostic, and physical-acceptance documentation.
+
 ## Map package 0.3.17 and repository closure
 
 - Rebuild both Windows bundles with Unity `6000.3.8f1` after the exact

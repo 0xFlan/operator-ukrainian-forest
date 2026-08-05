@@ -64,6 +64,7 @@ PINE_NEEDLE_TEXTURE_META = ROOT / "source" / "runtime_bundle_project" / "Assets"
 PINE_RAW_MATERIAL_SOURCE_DIRECTORY = ROOT / "source" / "runtime_bundle_project" / "Assets" / "OperatorNativeAssets" / "UkrainianPineCandidate" / "Source"
 RUNTIME_PROXY_DIRECTORY = ROOT / "source" / "runtime_bundle_project" / "Assets" / "Maps" / "UkrainianForest" / "Materials" / "RuntimeSafeNative"
 RUNTIME_SOURCE = ROOT / "source" / "runtime" / "OperatorUkrainianForestPlugin.cs"
+PACKAGE_MANIFEST = ROOT / "source" / "operator_map_packages" / "community.ukrainian-forest" / "operator-map-package.json"
 _MODDED_OPERATIONS_SOURCE_CANDIDATES = (
     ROOT / "source" / "runtime_native_tab_fix" / "CerberusNativeTabFix.cs",
     ROOT.parent
@@ -218,6 +219,18 @@ REQUIRED_FOREST_VEGETATION_SIGHT_SOURCE_FRAGMENTS = (
     "collider.isTrigger = true;",
     "node.gameObject.SetActive(true);",
     "Forest vegetation sight cover enabled:",
+    "ForestExpectedVegetationSightBlockers",
+)
+REQUIRED_PVE_AI_PROFILE_FRAMEWORK_SOURCE_FRAGMENTS = (
+    "operation.Operation.PveAiProfile",
+    "ConfigureStandaloneBotDetails(details, pveAiProfile);",
+    "details.DetectionRange = profile?.DetectionRangeMeters ?? 72f;",
+    "details.FOV = profile?.FieldOfViewDegrees ?? 105f;",
+    "details.maxEffectiveRange = profile?.MaximumEffectiveRangeMeters ?? 90f;",
+    "details.WanderDistance = profile?.WanderDistanceMeters ?? 18;",
+    "details.useComms = profile?.UseComms ?? true;",
+    "details.DoesCounterSuppression = profile?.CounterSuppression ?? true;",
+    "FormatPveAiProfile(pveAiProfile)",
 )
 # Static guard for the concrete OPERATOR spawn path. The scene callback must
 # run before GameManager consumes PVP Office's cached marker positions, and
@@ -674,9 +687,28 @@ def material_texture_guid(text: str, *properties: str) -> str | None:
     return None
 
 
+def extract_csharp_method(text: str, signature: str) -> str | None:
+    start = text.find(signature)
+    if start < 0:
+        return None
+    opening = text.find("{", start + len(signature))
+    if opening < 0:
+        return None
+    depth = 0
+    for index in range(opening, len(text)):
+        character = text[index]
+        if character == "{":
+            depth += 1
+        elif character == "}":
+            depth -= 1
+            if depth == 0:
+                return text[start : index + 1]
+    return None
+
+
 def main() -> int:
     errors: list[str] = []
-    for path in (BUNDLE, PREFAB, STANDALONE_SCENE, BUILD_NOTES, TERRAIN_VERIFY_REPORT):
+    for path in (BUNDLE, PREFAB, STANDALONE_SCENE, BUILD_NOTES, TERRAIN_VERIFY_REPORT, PACKAGE_MANIFEST):
         if not path.is_file():
             errors.append(f"missing: {path}")
 
@@ -762,6 +794,8 @@ def main() -> int:
     playable_pve_builder_source_checks: dict[str, bool] = {}
     terrain_brg_audit_source_checks: dict[str, bool] = {}
     vegetation_sight_source_checks: dict[str, bool] = {}
+    pve_ai_profile_source_checks: dict[str, bool] = {}
+    pve_ai_profile_manifest_checks: dict[str, bool] = {}
     terrain_roundtrip_report: dict[str, str] = {}
     if TERRAIN_VERIFY_REPORT.is_file():
         for raw_line in TERRAIN_VERIFY_REPORT.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -875,6 +909,14 @@ def main() -> int:
                     "Modded Operations no longer contains the required restart/spawn/night contract: "
                     f"{fragment}"
                 )
+        for fragment in REQUIRED_PVE_AI_PROFILE_FRAMEWORK_SOURCE_FRAGMENTS:
+            present = fragment in modded_operations_source_text
+            pve_ai_profile_source_checks[fragment] = present
+            if not present:
+                errors.append(
+                    "Modded Operations no longer consumes the package-owned fixed PVE AI profile: "
+                    f"{fragment}"
+                )
     if not runtime_source_text:
         errors.append(f"missing Forest runtime source: {RUNTIME_SOURCE}")
     else:
@@ -886,6 +928,25 @@ def main() -> int:
                     "runtime no longer contains required Forest vegetation sight-cover fragment: "
                     f"{fragment}"
                 )
+        standalone_method = extract_csharp_method(
+            runtime_source_text,
+            "private void ProcessStandalonePackageScene()",
+        )
+        scoped_call = (
+            standalone_method is not None
+            and "ConfigureForestVegetationVisionBlockers(mapRoot.transform)" in standalone_method
+        )
+        before_ready = (
+            scoped_call
+            and standalone_method.index("ConfigureForestVegetationVisionBlockers(mapRoot.transform)")
+            < standalone_method.index("applied = true;")
+        )
+        vegetation_sight_source_checks["standaloneMethodCall"] = scoped_call
+        vegetation_sight_source_checks["standaloneCallBeforeApplied"] = before_ready
+        if not scoped_call or not before_ready:
+            errors.append(
+                "ProcessStandalonePackageScene must activate Forest AI vegetation sight blockers before applied=true"
+            )
         for fragment in REQUIRED_SPAWN_HANDOFF_SOURCE_FRAGMENTS:
             present = fragment in runtime_source_text
             spawn_handoff_source_checks[fragment] = present
@@ -986,6 +1047,34 @@ def main() -> int:
                     "runtime no longer contains required opt-in TerrainBRG grass-audit source fragment: "
                     f"{fragment}"
                 )
+    if PACKAGE_MANIFEST.is_file():
+        manifest = json.loads(PACKAGE_MANIFEST.read_text(encoding="utf-8"))
+        operations = [
+            operation
+            for map_definition in manifest.get("maps", [])
+            for operation in map_definition.get("operations", [])
+        ]
+        pve_operations = [operation for operation in operations if operation.get("mode") == "pve"]
+        pvp_operations = [operation for operation in operations if operation.get("mode") == "pvp"]
+        expected_profile = {
+            "id": "dense-forest-balanced-v1",
+            "detectionRangeMeters": 45.0,
+            "fieldOfViewDegrees": 90.0,
+            "maximumEffectiveRangeMeters": -1.0,
+            "wanderDistanceMeters": 38,
+            "useComms": True,
+            "counterSuppression": False,
+        }
+        pve_ai_profile_manifest_checks = {
+            "schemaVersion2": manifest.get("schemaVersion") == 2,
+            "schemaUriV2": manifest.get("$schema") == "https://operator-mod-api.dev/schemas/operator-map-package-v2.json",
+            "onePveOperation": len(pve_operations) == 1,
+            "forestBalancedProfile": len(pve_operations) == 1 and pve_operations[0].get("pveAiProfile") == expected_profile,
+            "pvpOmitsProfile": all("pveAiProfile" not in operation for operation in pvp_operations),
+        }
+        for check, passed in pve_ai_profile_manifest_checks.items():
+            if not passed:
+                errors.append(f"Forest fixed PVE AI profile manifest contract failed: {check}")
     builder_source_text = BUILDER_SOURCE.read_text(encoding="utf-8", errors="replace") if BUILDER_SOURCE.is_file() else ""
     if not builder_source_text:
         errors.append(f"missing Unity terrain builder source for seam validation: {BUILDER_SOURCE}")
@@ -1667,6 +1756,8 @@ def main() -> int:
         "fullCrownPineRendererMaterials": full_crown_pine_renderer_materials,
         "nativeNormalBindings": native_normal_bindings,
         "forestVegetationSightRuntimeSourceChecks": vegetation_sight_source_checks,
+        "pveAiProfileFrameworkSourceChecks": pve_ai_profile_source_checks,
+        "pveAiProfileManifestChecks": pve_ai_profile_manifest_checks,
         "playablePveRuntimeSourceChecks": playable_pve_runtime_source_checks,
         "playablePveBuilderSourceChecks": playable_pve_builder_source_checks,
         "spawnHandoffRuntimeSourceChecks": spawn_handoff_source_checks,

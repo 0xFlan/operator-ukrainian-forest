@@ -28,11 +28,12 @@ MCP was an authoring-control tool. The built map has no MCP runtime dependency.
 
 ## Decompiled release companion
 
-`decompiled/release-0.4.15` is ILSpy `10.1.1.8388` output from the exact
-296,960-byte companion DLL with SHA-256
-`86F9FC38CC519A68B1AC3B0E506828519D7E064CA9FD0468886C7D183A9A7903`.
+`decompiled/release-0.4.16` is ILSpy `10.1.1.8388` output from the exact
+297,472-byte companion DLL with SHA-256
+`1B93F389137EEB003A37FF3DAB30B11DC21B159D0D4FD5A78E25BA6393407D7D`.
 It is verification evidence for the compiled release. It is not the edit
-source. Regenerate it after every final companion rebuild.
+source. The previous `0.4.15` snapshot is in `decompiled/archive`. Regenerate
+the current snapshot after every final companion rebuild.
 
 ## Installed-game research
 

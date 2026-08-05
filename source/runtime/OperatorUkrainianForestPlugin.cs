@@ -34,7 +34,7 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
 {
     public const string PluginGuid = "operator.ukrainianforest";
     public const string PluginName = "Operator Ukrainian Forest";
-    public const string PluginVersion = "0.4.15";
+    public const string PluginVersion = "0.4.16";
 
     private const int PvpTemplateSceneIndex = 30;
     private const int PveTemplateSceneIndex = 14;
@@ -119,6 +119,10 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
     private const float ForestPlayableMinimumZ = -22f;
     private const float ForestPlayableMaximumZ = 118f;
     private const float ForestPlayableBoundaryWidth = ForestPlayableMaximumX - ForestPlayableMinimumX;
+    private const int ForestPlayableBushSightBlockers = 118;
+    private const int ForestPerimeterBushSightBlockers = 156;
+    private const int ForestExpectedVegetationSightBlockers =
+        ForestPlayableBushSightBlockers + ForestPerimeterBushSightBlockers;
     private const float ForestPlayableBoundaryLength = ForestPlayableMaximumZ - ForestPlayableMinimumZ;
     private const float ForestPveMarkerBoundaryClearance = 2f;
     private const int ForestEnemyMarkerCount = 32;
@@ -471,6 +475,7 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
     private int standaloneTerrainDeadlineFrame = -1;
     private bool standaloneMaterialsApplied;
     private bool standaloneTreeGroundingApplied;
+    private bool standaloneVisionBlockersApplied;
     private NavGraph standaloneNavigationGraph;
     private GameObject standaloneAstarHost;
     public override void Load()
@@ -854,6 +859,7 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
         standaloneTerrainDeadlineFrame = Time.frameCount + 600;
         standaloneMaterialsApplied = false;
         standaloneTreeGroundingApplied = false;
+        standaloneVisionBlockersApplied = false;
         completeRawPineMaterialInstanceIds.Clear();
         rawNativeMaterialLoadFailures.Clear();
         mapRoot = null;
@@ -874,6 +880,7 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
         standaloneTerrainDeadlineFrame = -1;
         standaloneMaterialsApplied = false;
         standaloneTreeGroundingApplied = false;
+        standaloneVisionBlockersApplied = false;
         completeRawPineMaterialInstanceIds.Clear();
         rawNativeMaterialLoadFailures.Clear();
         mapRoot = null;
@@ -944,6 +951,17 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
                 standaloneApplyNotBeforeFrame = -1;
                 return;
             }
+        }
+
+        if (!standaloneVisionBlockersApplied)
+        {
+            if (!ConfigureForestVegetationVisionBlockers(mapRoot.transform))
+            {
+                log?.LogError("Forest package runtime rejected the exact scene because its authored AI vegetation sight blockers are incomplete.");
+                standaloneApplyNotBeforeFrame = -1;
+                return;
+            }
+            standaloneVisionBlockersApplied = true;
         }
 
         if (!standaloneMaterialsApplied)
@@ -2492,16 +2510,16 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
         }
     }
 
-    private void ConfigureForestVegetationVisionBlockers(Transform forestRoot)
+    private bool ConfigureForestVegetationVisionBlockers(Transform forestRoot)
     {
         if (forestRoot == null)
-            return;
+            return false;
 
         var visionBlockLayer = LayerMask.NameToLayer("AI_VisionBlock");
         if (visionBlockLayer < 0)
         {
             log?.LogWarning("Forest vegetation sight cover was not enabled because OPERATOR exposes no AI_VisionBlock layer.");
-            return;
+            return false;
         }
 
         var authored = 0;
@@ -2513,7 +2531,7 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
                 node.gameObject.layer != visionBlockLayer)
                 continue;
 
-            var collider = node.GetComponent<Collider>();
+            var collider = node.GetComponent<CapsuleCollider>();
             if (collider == null)
                 continue;
 
@@ -2534,12 +2552,11 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
         {
             Physics.SyncTransforms();
             log?.LogInfo(
-                $"Forest vegetation sight cover enabled: authored={authored}, activeInPlayableHierarchy={active}, layer={visionBlockLayer}:AI_VisionBlock.");
+                $"Forest vegetation sight cover enabled: authored={authored}, activeInForestHierarchy={active}, expected={ForestExpectedVegetationSightBlockers}, layer={visionBlockLayer}:AI_VisionBlock.");
+            return authored == ForestExpectedVegetationSightBlockers && active == authored;
         }
-        else
-        {
-            log?.LogWarning("Forest vegetation contains no authored AI Collider children to enable.");
-        }
+        log?.LogWarning("Forest vegetation contains no authored AI Collider children to enable.");
+        return false;
     }
 
     private void LogMapPlacementDiagnostics(GameObject root, Scene destination)

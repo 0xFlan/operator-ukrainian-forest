@@ -17,6 +17,13 @@ The manifest declares `minEnemies=10` and `maxEnemies=15`. Modded Operations
 selects the inclusive host count. It filters installed armed AI prefabs and
 calls the shipped raid spawn method.
 
+Manifest `0.3.18` also declares the fixed, PVE-only
+`dense-forest-balanced-v1` profile. It uses 45 m detection, 90-degree FOV,
+native-prefab maximum effective range, 38 m native wander, communications,
+and no counter-suppression. See
+[Forest PVE AI geometry, sight, and search profile](forest-pve-ai-geometry-and-sight.md)
+for the measured marker distances, exact native writes, and live test matrix.
+
 ## PVP
 
 The map has ten Team 1 markers in the north cluster and ten Team 2 markers in
@@ -40,6 +47,20 @@ center: (0,-2,48)
 The graph covers the playable wall, not the complete 94 by 168 m visual
 terrain. Graph coverage outside bullet walls would permit actors that cannot
 shoot each other.
+
+The native wander selection uses the bot's current position and this graph.
+The framework preserves `WanderTimer` and `Patience`, then supplies a 38 m
+radius. Contacts wait before their first choice and can expand their search
+over repeated choices.
+
+## Foliage sight cover
+
+The 118 direct and 156 perimeter barberry prefabs contain authored inactive
+`AI Collider` trigger children on layer 18, `AI_VisionBlock`. The Forest
+companion enables all 274. It fails its exact scene application if any are
+missing or inactive. The triggers participate in the shipped `EyesAI`
+linecast. They do not form movement walls, and the current bullet mask does
+not include layer 18.
 
 ## Firearm acceptance
 

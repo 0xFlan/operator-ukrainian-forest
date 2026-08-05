@@ -20,10 +20,10 @@ before you build.
 
 | Component | Version |
 | --- | --- |
-| Forest companion | `0.4.15` |
-| Map package manifest | `0.3.17` |
-| Required Modded Operations | `0.3.18` |
-| Required Operator Mod API | `0.2.0-alpha.2` |
+| Forest companion | `0.4.16` |
+| Map package manifest | `0.3.18` |
+| Required Modded Operations | `0.3.19` |
+| Required Operator Mod API | `0.2.0-alpha.3` |
 | Unity authoring version | `6000.3.8f1` |
 
 The tree-grounding method has player-camera acceptance. Live testing rejected
@@ -37,7 +37,13 @@ hashed `SeedMesh_Tree_Bark` controls. Modded Operations `0.3.18` applies the
 installed `PVP Woods Warehouse` `native-outdoor-v1` daylight contract selected
 by the map manifest. Local live testing accepts textured non-glossy trunks,
 green alpha-cutout foliage, the day profile, unload, repeat launch, player
-grounding, and 02:00 white-phosphor NVG behavior. Read
+grounding, and 02:00 white-phosphor NVG behavior. Candidate `0.4.16` also
+restores the 274 authored native barberry sight blockers. Manifest `0.3.18`
+adds the Forest-only `dense-forest-balanced-v1` PVE profile: 45 m detection,
+90-degree FOV, preserved native weapon range, 38 m delayed native wander,
+communications on, and counter-suppression off. Read
+[Forest PVE AI geometry, sight, and search profile](docs/gameplay/forest-pve-ai-geometry-and-sight.md)
+and
 [current status](docs/evidence/current-status.md) before release.
 
 ## Repository map
@@ -49,6 +55,7 @@ grounding, and 02:00 white-phosphor NVG behavior. Read
 | `packaging` | Drag-and-drop release-layout placeholders. |
 | `source/runtime_bundle_project/Assets/Editor` | Exact Unity authoring and validation tools. |
 | `source/operator_map_packages` | Manifest without private payload files. |
+| `schemas/operator-map-package-v2.schema.json` | Exact closed schema used by manifest `0.3.18`. |
 | `tools/validate_ukrainian_forest_bundle.py` | Emitted-bundle and source validator. |
 | `docs` | Exact construction, asset, runtime, and test procedures. |
 

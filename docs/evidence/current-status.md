@@ -1,5 +1,18 @@
 # Current evidence status
 
+## Candidate 0.4.16 static state
+
+Forest companion `0.4.16`, map manifest `0.3.18`, Modded Operations `0.3.19`,
+and Operator Mod API `0.2.0-alpha.3` add a fixed Forest-only PVE AI profile.
+The schema/API, manifest ownership, native marker writes, 70 by 140 m geometry,
+spawn-distance calculations, 38 m delayed native wander, and exact activation
+of all 274 authored `AI_VisionBlock` barberry triggers are `PROVEN-STATIC`.
+
+This candidate does not change PVP, vanilla operations, another package,
+weapon accuracy, bullet damage, or the two Unity bundles. It still requires a
+fresh first-run and repeat-run physical behavior test. Read
+[Forest PVE AI geometry, sight, and search profile](../gameplay/forest-pve-ai-geometry-and-sight.md).
+
 ## Accepted live result
 
 The player accepted current tree levels on 2026-08-04. This accepts the
@@ -112,5 +125,7 @@ The accepted companion and bundle identities remain the values above.
 
 ## Other open gates
 
+- Forest `0.4.16` first-launch and same-process repeat-launch AI search,
+  foliage occlusion, acquisition, and reciprocal firearm behavior.
 - PVE reciprocal firearm damage.
 - Host/remote PVP team-side and round lifecycle.

@@ -37,7 +37,7 @@ def required_paths() -> tuple[str, ...]:
             "src/OperatorModdedOperations/NativeBundleAssetLoader.cs",
             "src/OperatorModdedOperations/OperatorModdedOperations.csproj",
             "decompiled/README.md",
-            "decompiled/release-0.3.18/CerberusNativeTabFix.cs",
+            "decompiled/release-0.3.19/CerberusNativeTabFix.cs",
             "packaging/README-PACKAGE-PLACEHOLDER.md",
             "MODDED_OPERATIONS_TECHNICAL_BIBLE.md",
         )
@@ -52,8 +52,9 @@ def required_paths() -> tuple[str, ...]:
             "source/runtime_bundle_project/ProjectSettings/ProjectVersion.txt",
             "tools/validate_ukrainian_forest_bundle.py",
             "tools/audit_pvp_map_volume_profile.py",
+            "schemas/operator-map-package-v2.schema.json",
             "decompiled/README.md",
-            "decompiled/release-0.4.15/OperatorUkrainianForest/OperatorUkrainianForestPlugin.cs",
+            "decompiled/release-0.4.16/OperatorUkrainianForest/OperatorUkrainianForestPlugin.cs",
             "packaging/README-PACKAGE-PLACEHOLDER.md",
             "UKRAINIAN_FOREST_TECHNICAL_BIBLE.md",
         )
