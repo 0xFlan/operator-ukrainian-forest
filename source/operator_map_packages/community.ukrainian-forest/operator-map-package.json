@@ -1,0 +1,158 @@
+{
+  "$schema": "https://operator-mod-api.dev/schemas/operator-map-package-v1.json",
+  "schemaVersion": 1,
+  "packageId": "community.ukrainian-forest",
+  "displayName": "Ukrainian Forest",
+  "version": "0.3.17",
+  "maps": [
+    {
+      "mapId": "community.ukrainian-forest.ukrainian-forest",
+      "displayName": "UKRAINE FOREST",
+      "sceneBundle": "content/operator_ukrainian_forest_scene",
+      "dependencyBundles": [
+        "content/operator_ukrainian_forest"
+      ],
+      "scenePath": "Assets/Maps/UkrainianForest/Scenes/UkrainianForest.unity",
+      "previewImage": "media/ukraine_forest_preview.jpg",
+      "externalTonemapLut": {
+        "path": "lighting/AgX_Powerful_RGBAHalf_32.bytes",
+        "dimension": 32,
+        "format": "rgba-half"
+      },
+      "runtimeTerrain": {
+        "rootObject": "NATIVE_Ground_HillyTerrain",
+        "dependencyBundle": "content/operator_ukrainian_forest",
+        "heightPayload": "assets/maps/ukrainianforest/terrain/runtimepayload/ukrainianforest_expandedheight_rg16.png",
+        "heightEncoding": "rg16-unorm-be",
+        "surfaceWeightsPayload": "assets/maps/ukrainianforest/terrain/runtimepayload/ukrainianforest_expandedsurfaceweights_rgb.png",
+        "surfaceWeightsEncoding": "rgb8-unorm",
+        "heightmapResolution": 1025,
+        "alphamapResolution": 1024,
+        "baseMapResolution": 2048,
+        "detailResolution": 512,
+        "detailResolutionPerPatch": 16,
+        "origin": {
+          "x": -47.0,
+          "y": -2.0,
+          "z": -36.0
+        },
+        "size": {
+          "width": 94.0,
+          "height": 32.0,
+          "length": 168.0
+        },
+        "layers": [
+          {
+            "name": "MOD_UkrainianForest_Grass",
+            "diffuse": "assets/operatornativeassets/texture2d/floor_grass_basecolor.png",
+            "normal": "assets/operatornativeassets/texture2d/floor_grass_normal.png",
+            "mask": "assets/operatornativeassets/texture2d/grassgreen_qheqg2_maskmap.png",
+            "tileSizeX": 4.88,
+            "tileSizeZ": 5.78,
+            "normalScale": 0.82,
+            "metallic": 0.0,
+            "smoothness": 0.0
+          },
+          {
+            "name": "MOD_UkrainianForest_Dirt",
+            "diffuse": "assets/operatornativeassets/texture2d/dirt_0.png",
+            "normal": "assets/operatornativeassets/texture2d/floor_grass_normal.png",
+            "mask": "assets/operatornativeassets/texture2d/aset_rock_granite_m_rgasy_maskmap.png",
+            "tileSizeX": 5.95,
+            "tileSizeZ": 4.74,
+            "normalScale": 0.58,
+            "metallic": 0.0,
+            "smoothness": 0.0
+          },
+          {
+            "name": "MOD_UkrainianForest_Rock",
+            "diffuse": "assets/operatornativeassets/texture2d/floor_rock_gray_basecolor.png",
+            "normal": "assets/operatornativeassets/texture2d/floor_rock_gray_normal.png",
+            "mask": "assets/operatornativeassets/texture2d/aset_rock_granite_m_rgasy_maskmap.png",
+            "tileSizeX": 4.25,
+            "tileSizeZ": 5.21,
+            "normalScale": 0.86,
+            "metallic": 0.0,
+            "smoothness": 0.0
+          }
+        ]
+      },
+      "operations": [
+        {
+          "operationId": "community.ukrainian-forest.pvp",
+          "displayName": "UKRAINE FOREST PVP",
+          "displayOrder": 0,
+          "mode": "pvp",
+          "areaOfOperation": "UKRAINE FOREST",
+          "sitrep": "Team 1 enters at the northern PVE-player side. Team 2 enters at the southern PVE-enemy side. Use the terrain, tree lines, and dirt lanes to break contact. All players must run the same Forest package build.",
+          "minPlayers": 2,
+          "maxPlayers": 16,
+          "spawnSet": "forest-pvp",
+          "infiltrations": [
+            {
+              "id": "north-forest-edge",
+              "displayName": "NORTH FOREST EDGE",
+              "mapPositionX": 0.5,
+              "mapPositionY": 0.2,
+              "maxPlayers": 16
+            }
+          ],
+          "timeCodes": [
+            "1100",
+            "0200"
+          ],
+          "defaultTimeCode": "1100"
+        },
+        {
+          "operationId": "community.ukrainian-forest.pve",
+          "displayName": "UKRAINE FOREST PVE",
+          "displayOrder": 1,
+          "mode": "pve",
+          "areaOfOperation": "UKRAINE FOREST",
+          "sitrep": "Operators deploy together on the northern edge of a dense Ukrainian forest. Hostile contacts spawn in southern pockets and search north in small groups. Hold the team together, clear the forest, and reach the extraction route.",
+          "minPlayers": 1,
+          "maxPlayers": 8,
+          "minEnemies": 10,
+          "maxEnemies": 15,
+          "spawnSet": "forest-pve",
+          "infiltrations": [
+            {
+              "id": "north-forest-edge",
+              "displayName": "NORTH FOREST EDGE",
+              "mapPositionX": 0.5,
+              "mapPositionY": 0.2,
+              "maxPlayers": 8
+            }
+          ],
+          "timeCodes": [
+            "1100",
+            "0200"
+          ],
+          "defaultTimeCode": "1100"
+        }
+      ]
+    }
+  ],
+  "files": [
+    {
+      "path": "content/operator_ukrainian_forest",
+      "bytes": 630271199,
+      "sha256": "09679986bec2abd40a4fe45d2d4559e645a9c30183d6d2926d0709af18475138"
+    },
+    {
+      "path": "content/operator_ukrainian_forest_scene",
+      "bytes": 17598605,
+      "sha256": "eda200913a03f478c08d70c75d0cadd91d30bfac30d37525ca8e1f5efc40a6fe"
+    },
+    {
+      "path": "lighting/AgX_Powerful_RGBAHalf_32.bytes",
+      "bytes": 262144,
+      "sha256": "71352890a0560d680be154567e5e01cbd9b41fa0eb5997029ec7cedb3a42795f"
+    },
+    {
+      "path": "media/ukraine_forest_preview.jpg",
+      "bytes": 6385660,
+      "sha256": "9d18a3abfa93b8b0f17a721f20731930a618b971f0b1cbd3fb97da3305ff4255"
+    }
+  ]
+}

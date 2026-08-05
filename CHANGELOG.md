@@ -1,0 +1,75 @@
+# Changelog
+
+## Map package 0.3.17 and repository closure
+
+- Rebuild both Windows bundles with Unity `6000.3.8f1` after the exact
+  PVP-Woods lighting change.
+- Record dependency bundle `630271199` bytes / SHA-256
+  `09679986BEC2ABD40A4FE45D2D4559E645A9C30183D6D2926D0709AF18475138`.
+- Record scene bundle `17598605` bytes / SHA-256
+  `EDA200913A03F478C08D70C75D0CADD91D30BFAC30D37525CA8E1F5EFC40A6FE`.
+- Pass the in-editor TerrainData and standalone-scene gates and the external
+  bundle validator with zero errors.
+- Publish the exact Unity version/package metadata, the read-only PVP Volume
+  audit tool, complete authored source, an ILSpy `10.1.1.8388` snapshot of the
+  296,960-byte companion DLL, and explicit placeholders for every omitted
+  prefab, texture, image, LUT, and AssetBundle payload.
+
+## Companion 0.4.15
+
+- Decode the property table of
+  `globalgamemanagers.assets` shader path ID `237`,
+  `Shader Graphs/SeedMesh_Tree_Bark`.
+- Stop treating `_Smoothness`, `_SmoothnessRemapMin`, and
+  `_SmoothnessRemapMax` as active properties on this Shader Graph. The graph
+  does not declare them.
+- Apply the exact material-record controls `Vector1_DDCDCAD2` (Smoothness
+  Remap), `Vector1_16F2F1E4` (AO Intensity), `Vector1_813F3AD6` (Thickness),
+  `_Wetness_sm`, `_Vertex_AO_sm`, and `_cutoff`.
+- Replace the 11:00 `PVP map` daylight donor with the closest installed
+  vanilla wooded-map donor, `PVP Woods Warehouse` (`level11`).
+- Apply its exact `Nice Sun` rotation, 30,000-lux intensity, 5,500 K colour
+  temperature, bounce intensity `5`, and active Global Volume overrides.
+- Reduce day bloom from `0.359` to the vanilla woods value `0.03` and day
+  screen-space lens-flare intensity from `1` to `0.5`.
+- Keep the 02:00 PVP-map moon, ambient, and post-processing branch separate.
+- Extend the live foliage audit and the static validator for the new material
+  and lighting contracts.
+
+## Companion 0.4.14
+
+- Compare the complete `Pine_var10` and `Pine_var11` vanilla prefab records in
+  `sharedassets21.assets` instead of inferring a shader family from proxies.
+- Assign `Pine_Needle` to
+  `Shader Graphs/BotD_Graph_Lit_TranslucentAlphaCutoff`.
+- Assign `pine_bark` and `Trunk_pine_var4` to
+  `Shader Graphs/SeedMesh_Tree_Bark`.
+- Bind the opaque normal and mask textures to the shader's exact
+  `Normal_vegetation` and `mask_vegetation` properties.
+- Restore the vanilla asset-type, covering-position, UV-set, sidedness,
+  queue, colour, and SSR state for the two opaque slots.
+- Extend the static validator so a BotD opaque fallback or generic-only
+  normal/mask mapping cannot pass.
+- Live testing confirmed that this version removed the white trunk and branch
+  failure. It also exposed glossy highlights and an over-bright sun. The
+  lighting and active smoothness controls were not yet at vanilla woods
+  parity. Rejected as a release candidate.
+
+## Companion 0.4.13
+
+- Reject the live `0.4.12` complete-raw-state experiment and restore generic
+  proxy texture destinations. Live testing later proved that the opaque BotD
+  shader assignment still rendered the trunk and branches white. Rejected.
+- Keep the accepted one-sixth pine grounding and family-aware oak grounding.
+- Keep all later standalone, AI, PVP, restart, and teardown corrections.
+
+## Companion 0.4.12
+
+- Attempt to borrow exact raw pine records from the framework-owned dependency
+  bundle. Live testing proved that the three records were still absent at the
+  call site. The fallback path rendered all pine branches white. Rejected.
+
+## Companion 0.4.11
+
+- Add family-aware one-sixth grounding and broad-oak cross-slope contact.
+- Live pine raw-state transfer failed and remained rejected.

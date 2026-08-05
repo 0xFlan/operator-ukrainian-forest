@@ -1,0 +1,37 @@
+# Unity generated state
+source/runtime_bundle_project/Library/
+source/runtime_bundle_project/Temp/
+source/runtime_bundle_project/Logs/
+source/runtime_bundle_project/Obj/
+source/runtime_bundle_project/Builds/
+source/runtime_bundle_project/UserSettings/
+
+# Authorized local OPERATOR assets are not redistributable source
+source/runtime_bundle_project/Assets/OperatorNativeAssets/*
+!source/runtime_bundle_project/Assets/OperatorNativeAssets/README-ASSET-PLACEHOLDER.md
+source/runtime_bundle_project/Assets/Maps/UkrainianForest/UkrainianForestMap.prefab
+source/runtime_bundle_project/Assets/Maps/UkrainianForest/UkrainianForestMap.prefab.meta
+source/runtime_bundle_project/Assets/Maps/UkrainianForest/Scenes/UkrainianForest.unity
+source/runtime_bundle_project/Assets/Maps/UkrainianForest/Scenes/UkrainianForest.unity.meta
+source/operator_map_packages/community.ukrainian-forest/content/*
+!source/operator_map_packages/community.ukrainian-forest/content/README-ASSET-PLACEHOLDER.md
+source/operator_map_packages/community.ukrainian-forest/lighting/*
+!source/operator_map_packages/community.ukrainian-forest/lighting/README-ASSET-PLACEHOLDER.md
+source/operator_map_packages/community.ukrainian-forest/media/*
+!source/operator_map_packages/community.ukrainian-forest/media/README-ASSET-PLACEHOLDER.md
+
+# Managed builds and release archives
+**/bin/
+**/obj/
+release/
+*.dll
+*.pdb
+*.zip
+*.log
+
+# IDE and operating-system state
+.vs/
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store
