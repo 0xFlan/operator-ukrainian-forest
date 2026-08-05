@@ -103,6 +103,13 @@ search through the forest. Modded Operations changes only the `38 m` radius.
 It preserves each native AI prefab's `WanderTimer` and `Patience`. This is the
 reason the southern contacts do not all run north at mission start.
 
+The framework does not assume that the serialized delay is positive. After
+the native population call, it reads `WanderTimer * Patience` from the new
+live Forest bots. It also records movement from each bot's initial position
+at 0, 10, 30, 60, 90, and 120 seconds. `movedTowardInsertion` compares each
+bot with the player's captured initial insertion position. It does not force a
+destination and does not change native search behavior.
+
 ## Native foliage sight occlusion
 
 Range and FOV do not make foliage opaque. OPERATOR's current `EyesAI` uses
@@ -198,4 +205,11 @@ Expected log fragments are:
 ```text
 aiProfile=dense-forest-balanced-v1(range=45.0m,fov=90.0,maxEffective=-1.0m,wander=38m,comms=True,counterSuppression=False)
 Forest vegetation sight cover enabled: authored=274, activeInForestHierarchy=274, expected=274, layer=18:AI_VisionBlock.
+Profiled PVE native AI contract: operation=community.ukrainian-forest.pve, profile=dense-forest-balanced-v1, source=spawn, brains=<10..15>, nativeInitialWanderDelay=<positiveMin>..<positiveMax>s, detection=45.0..45.0m, fov=90.0..90.0, wander=38..38m, comms=<N>/<N>.
+Profiled PVE AI snapshot: operation=community.ukrainian-forest.pve, profile=dense-forest-balanced-v1, scheduled=<0|10|30|60|90|120>s, elapsed=<T>s, live=<N>, moved>=1m=<N>, movedTowardInsertion>=5m=<N>, movementMean=<M>m, movementMax=<M>m, actualSeenTarget=<N>, sameMaskSightProbe(vegetation=<N>,other=<N>,clearOrPlayer=<N>), states=<stateCounts>.
 ```
+
+The same-mask sight probe is geometry evidence. A vegetation count shows that
+the bot-to-player segment first met layer 18. The native
+`CurrentSeenTarget` count and physical behavior remain the acquisition
+evidence. Do not accept a run from the synthetic linecast alone.

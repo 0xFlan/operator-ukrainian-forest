@@ -289,6 +289,15 @@ its prefab-owned `WanderTimer * Patience` delay and chooses around the bot's
 current position. Repeated native decisions can move contacts into the
 central forest without an immediate mission-start rush.
 
+Modded Operations records the delay product on the 10 through 15 actual live
+bots after `RaidManager.ServerSpawnAI(false)`. It then records read-only
+snapshots at 0, 10, 30, 60, 90, and 120 seconds. The report includes movement
+from the captured bot spawn, movement toward the captured player insertion,
+`CurrentSeenTarget`, `CurrentState`, and one bot-eye-to-player linecast with
+the live `EyesAI.DetectionLayerMask`. A layer-18 first hit is foliage geometry
+evidence. It is not sufficient acquisition evidence without the native target
+field and the physical camera test.
+
 The companion also activates the inactive trigger `CapsuleCollider` child
 named `AI Collider` on the installed `AI_VisionBlock` layer for 118 direct
 barberry objects and 156 perimeter barberry objects. It requires all 274
@@ -569,12 +578,12 @@ For candidate `0.4.16`:
   `eda200913a03f478c08d70c75d0cadd91d30bfac30d37525ca8e1f5efc40a6fe`;
 - companion DLL: `297,472` bytes; SHA-256
   `1B93F389137EEB003A37FF3DAB30B11DC21B159D0D4FD5A78E25BA6393407D7D`;
-- Modded Operations DLL: `152,576` bytes; SHA-256
-  `E98A6989717BAE78159159504AAE1A3571041935D72947A6EDBDE1641A99CC7A`.
+- Modded Operations DLL: `159,232` bytes; SHA-256
+  `257F5449463BF2D2E2BD71CBC3AEA513A1788E882578CA98B631FB70E2EB1F25`.
 - Forest-only ZIP: `654,833,608` bytes; SHA-256
-  `08F6E8850D4C5AFE7F3B6F659AA5B92C02E2E61174C03011F3680D1FB37BF9D0`;
-- complete convenience ZIP `0.4.17`: `655,754,482` bytes; SHA-256
-  `656BBD1C08A81FC41A37DD537364B14AC592B85D2AE3360271B746BA0188B271`.
+  `EB23FF1F35C3DE8D4BB32A5C6B77EAC61B921452DA3293646B52BBB8C3CEEE1E`;
+- complete convenience ZIP `0.4.17`: `655,763,669` bytes; SHA-256
+  `CFEE7BFC6DA59D698DB2913F661302AC0C1CAF3AFFFC10F8743B98AE46EC806B`.
 
 Both ZIPs passed complete 7-Zip integrity tests. Closed-game deployment copied
 the exact staged Core, framework, Forest companion, and map manifest bytes.
