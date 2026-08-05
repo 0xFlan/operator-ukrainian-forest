@@ -96,6 +96,16 @@ The 2026-08-04 local live matrix accepts these results on the pinned build:
 - the 02:00 view uses four-tube white phosphor, shows terrain outside ECOTI,
   and logs `nightAmbient=True` and `whitePhosphor=True`.
 
+The 2026-08-04 bounded KIA test used the normal Cerberus PVE launch. It killed
+the owned player through the current native `Health` command handler, observed
+the native dead state, invoked the current `GameManagerNetwork`
+fail-operation RPC handler, and invoked the real
+`MissionFailedPopup/RestartOperation` control. The restarted operation loaded
+the exact Forest scene with a new scene handle. It restored one owned playable
+player and created 14 active `BrainAI` instances in the Forest scene. All 14
+AI instances were grounded. The largest absolute AI-to-Terrain height
+difference was 0.03 m. This result accepts the same-process KIA restart gate.
+
 The accepted framework DLL is 151,552 bytes with SHA-256
 `71F21527FF959DBCF3C7AD1894937F56A9D931E0BF1A6B038C857249861A745C`.
 The accepted companion and bundle identities remain the values above.
@@ -104,4 +114,3 @@ The accepted companion and bundle identities remain the values above.
 
 - PVE reciprocal firearm damage.
 - Host/remote PVP team-side and round lifecycle.
-- KIA Restart Operation.
