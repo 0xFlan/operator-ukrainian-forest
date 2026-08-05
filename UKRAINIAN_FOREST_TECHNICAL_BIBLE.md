@@ -571,6 +571,15 @@ For candidate `0.4.16`:
   `1B93F389137EEB003A37FF3DAB30B11DC21B159D0D4FD5A78E25BA6393407D7D`;
 - Modded Operations DLL: `152,576` bytes; SHA-256
   `E98A6989717BAE78159159504AAE1A3571041935D72947A6EDBDE1641A99CC7A`.
+- Forest-only ZIP: `654,833,608` bytes; SHA-256
+  `08F6E8850D4C5AFE7F3B6F659AA5B92C02E2E61174C03011F3680D1FB37BF9D0`;
+- complete convenience ZIP `0.4.17`: `655,754,482` bytes; SHA-256
+  `656BBD1C08A81FC41A37DD537364B14AC592B85D2AE3360271B746BA0188B271`.
+
+Both ZIPs passed complete 7-Zip integrity tests. Closed-game deployment copied
+the exact staged Core, framework, Forest companion, and map manifest bytes.
+The installed dependency bundle, scene bundle, LUT, and preview hashes also
+match the manifest. Physical AI behavior remains open.
 
 Unity `6000.3.8f1` rebuilt both bundles from the current manual layout. The
 in-editor terrain and standalone-scene gates passed. The external bundle

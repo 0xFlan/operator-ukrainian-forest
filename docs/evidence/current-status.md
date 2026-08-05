@@ -13,6 +13,25 @@ weapon accuracy, bullet damage, or the two Unity bundles. It still requires a
 fresh first-run and repeat-run physical behavior test. Read
 [Forest PVE AI geometry, sight, and search profile](../gameplay/forest-pve-ai-geometry-and-sight.md).
 
+The exact candidate artifacts are:
+
+```text
+OperatorUkrainianForest.dll
+bytes=297472
+sha256=1B93F389137EEB003A37FF3DAB30B11DC21B159D0D4FD5A78E25BA6393407D7D
+
+OperatorUkrainianForestStandalone_v0.4.16.zip
+bytes=654833608
+sha256=08F6E8850D4C5AFE7F3B6F659AA5B92C02E2E61174C03011F3680D1FB37BF9D0
+
+OperatorUkrainianForestComplete_v0.4.17.zip
+bytes=655754482
+sha256=656BBD1C08A81FC41A37DD537364B14AC592B85D2AE3360271B746BA0188B271
+```
+
+Both ZIPs passed complete 7-Zip integrity tests. The changed DLLs and manifest
+were deployed with OPERATOR closed, and installed hashes match the stages.
+
 ## Accepted live result
 
 The player accepted current tree levels on 2026-08-04. This accepts the
