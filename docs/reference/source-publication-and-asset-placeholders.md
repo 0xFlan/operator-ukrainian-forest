@@ -28,11 +28,12 @@ MCP was an authoring-control tool. The built map has no MCP runtime dependency.
 
 ## Decompiled release companion
 
-`decompiled/release-0.4.16` is ILSpy `10.1.1.8388` output from the exact
-297,472-byte companion DLL with SHA-256
-`1B93F389137EEB003A37FF3DAB30B11DC21B159D0D4FD5A78E25BA6393407D7D`.
+`decompiled/release-0.4.17` is ILSpy `10.1.1.8388` output from the exact
+298,496-byte companion DLL with SHA-256
+`16145AC7EF251A40CA6DFEFB13AC2DD5C2E2724FB8D156BE090EE96A3C7C4130`.
 It is verification evidence for the compiled release. It is not the edit
-source. The previous `0.4.15` snapshot is in `decompiled/archive`. Regenerate
+source. The previous `0.4.16` and `0.4.15` snapshots are in
+`decompiled/archive`. Regenerate
 the current snapshot after every final companion rebuild.
 
 ## Installed-game research
@@ -55,7 +56,7 @@ globalgamemanagers.assets path 237 -> SeedMesh tree-bark shader
 
 For day lighting, start with `sharedassets11.assets` paths `5150`, `14228`,
 `41512`, and Volume-profile path `198`. The map manifest selects the named
-`native-outdoor-v1` contract. Modded Operations `0.3.18`, not the map
+`native-outdoor-v1` contract. Modded Operations `0.3.20`, not the map
 companion, applies that process-global Volume. This ownership prevents two
 plugins from racing to replace exposure, tonemapping, bloom, and lens flare.
 

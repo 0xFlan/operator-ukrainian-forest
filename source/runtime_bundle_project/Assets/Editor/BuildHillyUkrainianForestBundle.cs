@@ -133,6 +133,9 @@ public static class BuildHillyUkrainianForestBundle
     private const int TreeCoverageColumns = 5;
     private const int TreeCoverageRows = 10;
     private const int DirectBushCount = 118;
+    // Bush placement cycles through two Barberry prefabs and one Juniper.
+    // Only the original Barberry prefabs ship a dormant AI Collider child.
+    private const int DirectBarberryVisionBlockerCount = 79;
     // Grass 3 is a 1.22m-tall clump at prefab scale.  Use many smaller
     // instances rather than a few player-height clumps so the floor reads as
     // short forest grass without obstructing first-person movement.
@@ -201,6 +204,9 @@ public static class BuildHillyUkrainianForestBundle
     private const float BoulderSpawnClearance = 3.80f;
     private const int PerimeterTreeCount = 180;
     private const int PerimeterBushCount = 156;
+    private const int PerimeterBarberryVisionBlockerCount = 104;
+    private const int ExpectedNativeVegetationVisionBlockerCount =
+        DirectBarberryVisionBlockerCount + PerimeterBarberryVisionBlockerCount;
     // Bushes intentionally vary downward from their source prefab scale. A
     // multiplier never reaches 1, so this baseline and the editor utility
     // cannot enlarge a bush beyond the full-size instance the user already
@@ -1942,6 +1948,23 @@ public static class BuildHillyUkrainianForestBundle
             if (mapRoot.transform.Find("NATIVE_Ground_HillyTerrain") == null ||
                 mapRoot.GetComponentsInChildren<Collider>(true).Length == 0)
                 throw new InvalidOperationException("Standalone Forest scene lost terrain/collision ownership.");
+            int aiVisionBlockLayer = LayerMask.NameToLayer("AI_VisionBlock");
+            int nativeVegetationVisionBlockers = mapRoot
+                .GetComponentsInChildren<Transform>(true)
+                .Count(child =>
+                    child != null &&
+                    child.name.Equals("AI Collider", StringComparison.OrdinalIgnoreCase) &&
+                    child.gameObject.layer == aiVisionBlockLayer &&
+                    child.GetComponent<CapsuleCollider>() != null);
+            if (aiVisionBlockLayer != 18 ||
+                nativeVegetationVisionBlockers != ExpectedNativeVegetationVisionBlockerCount)
+            {
+                throw new InvalidOperationException(
+                    "Standalone Forest scene must retain exactly " +
+                    ExpectedNativeVegetationVisionBlockerCount +
+                    " original Barberry AI Collider children on layer 18 AI_VisionBlock; found=" +
+                    nativeVegetationVisionBlockers + ", resolvedLayer=" + aiVisionBlockLayer + ".");
+            }
             int pveEnemyMarkers = mapRoot.transform.Cast<Transform>()
                 .Count(child => child.name.StartsWith("PVE_EnemySpawn_", StringComparison.Ordinal));
             int pveHvtMarkers = mapRoot.transform.Cast<Transform>()
@@ -2000,6 +2023,10 @@ public static class BuildHillyUkrainianForestBundle
                 "scenePath=" + scenePaths[0] + Environment.NewLine +
                 "mapRoot=" + mapRoot.name + Environment.NewLine +
                 "colliders=" + mapRoot.GetComponentsInChildren<Collider>(true).Length + Environment.NewLine +
+                "nativeBarberryVisionBlockers=" + nativeVegetationVisionBlockers +
+                    "; direct=" + DirectBarberryVisionBlockerCount +
+                    "; perimeter=" + PerimeterBarberryVisionBlockerCount +
+                    "; layer=18:AI_VisionBlock" + Environment.NewLine +
                 "directionalLight=Nice Sun (serialized fallback)" + Environment.NewLine +
                 "runtimeRenderProfile=native-outdoor-v1 (explicit scene marker)" + Environment.NewLine +
                 "lightingPayload=" + DayLightingProfilePayloadPath + Environment.NewLine +

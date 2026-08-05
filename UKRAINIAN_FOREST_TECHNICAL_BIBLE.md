@@ -33,7 +33,7 @@ The companion attribute is:
 ```
 
 `PluginGuid` is `operator.ukrainianforest`. `PluginName` is
-`Operator Ukrainian Forest`. `PluginVersion` is `0.4.16`.
+`Operator Ukrainian Forest`. `PluginVersion` is `0.4.17`.
 
 The companion activates only for scene
 `Assets/Maps/UkrainianForest/Scenes/UkrainianForest.unity` and marker
@@ -45,7 +45,7 @@ The private release package uses these exact names:
 
 | Artifact | Purpose |
 | --- | --- |
-| `operator_ukrainian_forest` | 630,271,199-byte dependency bundle reused by package `0.3.18`. |
+| `operator_ukrainian_forest` | 630,271,199-byte dependency bundle used by package `0.3.19`. |
 | `operator_ukrainian_forest_scene` | 17,598,605-byte streamed scene bundle. |
 | `ukraine_forest_preview.jpg` | Cerberus preparation and infiltration image. |
 | `AgX_Powerful_RGBAHalf_32.bytes` | External 32x32x32 RGBAHalf LUT. |
@@ -268,10 +268,17 @@ grid with 1 m nodes and center `(0,-2,48)`. It snaps every PVE marker to a
 valid node. A marker outside the playable volume moves under an
 `INVALID_OUTSIDE_PLAYABLE_` quarantine name and cannot enter the spawn list.
 
+The graph host also has one enabled `Pathfinding.RVO.RVOSimulator`. This
+matches vanilla `level16`, where `AstarPath` and `RVOSimulator` are co-located
+on `Astar Navmesh`. The shipped `BOT V2` keeps `BrainAI` on its stationary
+network root and keeps `AgentController` plus enabled `FollowerEntity` on the
+moving `SK_Insurgent_P8` child. Runtime movement evidence reads
+`brain.agent.position`, not `brain.transform.position`.
+
 The manifest declares 10 through 15 PVE enemies. Modded Operations chooses
 the host count and calls the shipped `RaidManager.ServerSpawnAI(false)` path.
 
-Package `0.3.18` uses schema version 2 and declares one PVE-only profile:
+Package `0.3.19` uses schema version 2 and declares one PVE-only profile:
 
 ```text
 id=dense-forest-balanced-v1
@@ -299,9 +306,13 @@ evidence. It is not sufficient acquisition evidence without the native target
 field and the physical camera test.
 
 The companion also activates the inactive trigger `CapsuleCollider` child
-named `AI Collider` on the installed `AI_VisionBlock` layer for 118 direct
-barberry objects and 156 perimeter barberry objects. It requires all 274
-before the Forest scene can publish its applied state. These triggers block
+named `AI Collider` on the installed `AI_VisionBlock` layer for 79 direct
+barberry objects and 104 perimeter barberry objects. It requires all 183
+before the Forest scene can publish its applied state. The scene contains 118
+direct and 156 perimeter bush objects because their deterministic cycle is
+Barberry 2, Barberry 3, then Juniper. The 39 direct plus 52 perimeter
+Junipers, 91 total, do not ship an `AI Collider` child. The companion does not
+create one. These triggers block
 the shipped `EyesAI` linecast. They do not become movement walls, and the
 current bullet mask excludes this layer. Read
 [Forest PVE AI geometry, sight, and search profile](docs/gameplay/forest-pve-ai-geometry-and-sight.md)
@@ -312,9 +323,9 @@ for exact distances, code, native RVAs, offsets, and acceptance steps.
 The day and night branches use separate vanilla evidence. Do not combine their
 values.
 
-The map manifest selects `native-outdoor-v1`. Modded Operations `0.3.19` owns
+The map manifest selects `native-outdoor-v1`. Modded Operations `0.3.20` owns
 the process-global sun, HDRP Volume, tonemapping, and NVG transaction for this
-profile. Forest `0.4.16` owns scene reconstruction and the verified LUT file;
+profile. Forest `0.4.17` owns scene reconstruction and the verified LUT file;
 it does not add a second global Volume. This exact division of responsibility
 prevents map-local and framework-local render state from racing during first
 launch, repeat launch, or teardown.
@@ -336,7 +347,7 @@ path ID is `5150`; its Transform path ID is `14228`; its Light path ID is
 The active day post controls come from
 `sharedassets11.assets`, `Global Volume Profile 1`, path ID `198`:
 
-| Component | Path ID | Active overrides applied by Modded Operations `0.3.19` |
+| Component | Path ID | Active overrides applied by Modded Operations `0.3.20` |
 | --- | ---: | --- |
 | `Exposure` | `190` | Automatic Histogram; Center Weighted; fixed `10`; compensation `0`; limits `8.5..11`; adaptation `0.5/0.5`. |
 | `Bloom` | `196` | quality `3`; threshold `0.9`; intensity `0.03`; scatter `0.893`; anamorphic `false`. |
@@ -448,8 +459,9 @@ Modded Operations verifies package file closure
 -> loads operator_ukrainian_forest_scene
 -> streams Assets/Maps/UkrainianForest/Scenes/UkrainianForest.unity
 -> Modded Operations validates the exact scene and marker contract
+-> Modded Operations calls shipped GameManagerNetwork.ShowLoadingScreen
 -> Forest observes the exact scene path, MAP_ID marker, and authored world root
--> Forest activates exactly 274 authored AI_VisionBlock bush triggers
+-> Forest activates exactly 183 authored AI_VisionBlock bush triggers
 -> Forest repairs portable materials and selects highest playable LOD
 -> Modded Operations TryPrepareRuntimeTerrain decodes the manifest payloads
 -> Modded Operations binds one TerrainData to Terrain and TerrainCollider
@@ -463,6 +475,13 @@ Modded Operations verifies package file closure
 -> shipped player flow runs after the framework readiness barrier
 -> shipped PVE or PVP actor flow runs after all players load
 ```
+
+The supported native show method is at RVA `0x00916210`. It activates the
+shipped loading canvas before terrain/material preparation closes the
+additive-scene one-frame gap. The native hide method is at RVA `0x0090E950`
+and remains owned by persistent `GameManagerNetwork`. Diagnose the canvas with
+`LoadingScreen.activeSelf` and `activeInHierarchy`; the property named
+`LoadingScreenVisible` returns `_hideLoadingScreenSoon` on this build.
 
 `LogStandaloneWorldContract` is an exact diagnostic. It is not the generic
 framework readiness owner. The framework fails closed on terrain, collision,
@@ -566,29 +585,30 @@ exactly one DLL, its map companion, outside the data-only package root. The
 complete convenience archive also contains Operator Mod API Core and OPERATOR:
 Modded Operations.
 
-For candidate `0.4.16`:
+For release `0.4.17`:
 
-- companion source version: `0.4.16`;
-- map manifest version: `0.3.18`;
-- required Modded Operations version: `0.3.19`;
+- companion source version: `0.4.17`;
+- map manifest version: `0.3.19`;
+- required Modded Operations version: `0.3.20`;
 - required Operator Mod API version: `0.2.0-alpha.3`;
 - dependency bundle SHA-256:
   `09679986bec2abd40a4fe45d2d4559e645a9c30183d6d2926d0709af18475138`;
 - scene bundle SHA-256:
   `eda200913a03f478c08d70c75d0cadd91d30bfac30d37525ca8e1f5efc40a6fe`;
-- companion DLL: `297,472` bytes; SHA-256
-  `1B93F389137EEB003A37FF3DAB30B11DC21B159D0D4FD5A78E25BA6393407D7D`;
-- Modded Operations DLL: `159,232` bytes; SHA-256
-  `257F5449463BF2D2E2BD71CBC3AEA513A1788E882578CA98B631FB70E2EB1F25`.
-- Forest-only ZIP: `654,833,608` bytes; SHA-256
-  `EB23FF1F35C3DE8D4BB32A5C6B77EAC61B921452DA3293646B52BBB8C3CEEE1E`;
-- complete convenience ZIP `0.4.17`: `655,763,669` bytes; SHA-256
-  `CFEE7BFC6DA59D698DB2913F661302AC0C1CAF3AFFFC10F8743B98AE46EC806B`.
+- companion DLL: `298,496` bytes; SHA-256
+  `16145AC7EF251A40CA6DFEFB13AC2DD5C2E2724FB8D156BE090EE96A3C7C4130`;
+- Modded Operations DLL: `165,888` bytes; SHA-256
+  `193EEFB44511AA8E0A102D9D145C7BD1DEBDBFF4021A7C81E8C991A53A3BE1EB`.
+- Forest-only ZIP: `654,835,155` bytes; SHA-256
+  `BA7B637F423FBEA21F1FBECBF520CE09E6C3AAB56B928C00E1D425576DD6F595`;
+- complete convenience ZIP `0.4.18`: `655,785,073` bytes; SHA-256
+  `BAB108D172B647D7CF2B79F8A4E6851064A1601A135C1275909928B852A7EEFE`.
 
 Both ZIPs passed complete 7-Zip integrity tests. Closed-game deployment copied
 the exact staged Core, framework, Forest companion, and map manifest bytes.
 The installed dependency bundle, scene bundle, LUT, and preview hashes also
-match the manifest. Physical AI behavior remains open.
+match the manifest. The Forest-only profile passed first-launch and native-
+restart runtime verification.
 
 Unity `6000.3.8f1` rebuilt both bundles from the current manual layout. The
 in-editor terrain and standalone-scene gates passed. The external bundle
@@ -603,8 +623,10 @@ state and failure popup appeared, the real `RestartOperation` control loaded a
 new Forest scene handle, one owned playable player returned, and 14 of 14
 active Forest `BrainAI` instances were grounded within 0.03 m of Terrain.
 
-The AI profile and 274-blocker activation are `PROVEN-STATIC`; the physical
-first-run and repeat-run AI behavior matrix is still open. The large verified
+The AI profile and 183-blocker activation are `PROVEN-RUNTIME` for the tested
+first-run and native-restart scope. The exact-package runs created 12 and 10
+native bots, moved 12 and 9, moved 4 and 4 toward insertion, and recorded
+vegetation first-hit evidence. The large verified
 bundle and complete drag-and-drop archives belong on a
 GitHub Release or Nexus file page, not in normal Git history. Git contains the
 original mod source, technical records, schemas, manifests without private

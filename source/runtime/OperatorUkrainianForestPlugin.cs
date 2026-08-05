@@ -25,16 +25,17 @@ using GridGraph = Pathfinding.GridGraph;
 using NavGraph = Pathfinding.NavGraph;
 using NNConstraint = Pathfinding.NNConstraint;
 using NumNeighbours = Pathfinding.NumNeighbours;
+using RVOSimulator = Pathfinding.RVO.RVOSimulator;
 
 namespace OperatorUkrainianForest;
 
 [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
-[BepInDependency("operator.modded-operations")]
+[BepInDependency("operator.modded-operations", "0.3.20")]
 public sealed class OperatorUkrainianForestPlugin : BasePlugin
 {
     public const string PluginGuid = "operator.ukrainianforest";
     public const string PluginName = "Operator Ukrainian Forest";
-    public const string PluginVersion = "0.4.16";
+    public const string PluginVersion = "0.4.17";
 
     private const int PvpTemplateSceneIndex = 30;
     private const int PveTemplateSceneIndex = 14;
@@ -119,10 +120,14 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
     private const float ForestPlayableMinimumZ = -22f;
     private const float ForestPlayableMaximumZ = 118f;
     private const float ForestPlayableBoundaryWidth = ForestPlayableMaximumX - ForestPlayableMinimumX;
-    private const int ForestPlayableBushSightBlockers = 118;
-    private const int ForestPerimeterBushSightBlockers = 156;
+    // The deterministic bush cycle is Barberry 2, Barberry 3, Juniper. Only
+    // the two original OPERATOR Barberry prefabs contain the dormant child
+    // named "AI Collider" on AI_VisionBlock. The Juniper prefab has no such
+    // native contract and must not receive a generated substitute.
+    private const int ForestPlayableBarberrySightBlockers = 79;
+    private const int ForestPerimeterBarberrySightBlockers = 104;
     private const int ForestExpectedVegetationSightBlockers =
-        ForestPlayableBushSightBlockers + ForestPerimeterBushSightBlockers;
+        ForestPlayableBarberrySightBlockers + ForestPerimeterBarberrySightBlockers;
     private const float ForestPlayableBoundaryLength = ForestPlayableMaximumZ - ForestPlayableMinimumZ;
     private const float ForestPveMarkerBoundaryClearance = 2f;
     private const int ForestEnemyMarkerCount = 32;
@@ -478,6 +483,7 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
     private bool standaloneVisionBlockersApplied;
     private NavGraph standaloneNavigationGraph;
     private GameObject standaloneAstarHost;
+    private RVOSimulator standaloneRvoSimulator;
     public override void Load()
     {
         log = Log;
@@ -1170,6 +1176,34 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
                 return;
             }
 
+            // Every inspected vanilla operation scene co-locates an enabled
+            // RVOSimulator with its AstarPath component. FollowerEntity can
+            // create an ECS entity and resolve a path without that service,
+            // but its local-avoidance movement stage does not advance the
+            // character root. Preserve the vanilla service contract instead
+            // of forcing bot transforms or writing custom movement code.
+            var astarHost = astar.gameObject;
+            standaloneRvoSimulator = astarHost == null
+                ? null
+                : astarHost.GetComponent<RVOSimulator>();
+            if (standaloneRvoSimulator == null && RVOSimulator.active != null)
+            {
+                standaloneRvoSimulator = RVOSimulator.active;
+                log?.LogInfo("Forest package reused the active native RVOSimulator required by FollowerEntity movement.");
+            }
+            if (standaloneRvoSimulator == null && astarHost != null)
+            {
+                standaloneRvoSimulator = astarHost.AddComponent<RVOSimulator>();
+                log?.LogInfo("Forest package created the vanilla co-located RVOSimulator required by FollowerEntity movement.");
+            }
+            if (standaloneRvoSimulator == null ||
+                !standaloneRvoSimulator.isActiveAndEnabled)
+            {
+                log?.LogError("Forest navigation graph could not be accepted because no active native RVOSimulator is available.");
+                ReleaseStandaloneAstarHost("failed RVOSimulator initialization");
+                return;
+            }
+
             ReleaseStandaloneNavigationGraph("navigation graph rebuild");
             var terrainData = terrain == null ? null : terrain.terrainData;
             if (terrainData == null)
@@ -1363,6 +1397,7 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
         finally
         {
             standaloneAstarHost = null;
+            standaloneRvoSimulator = null;
         }
     }
 

@@ -1,9 +1,9 @@
 # Changelog
 
-## Map package 0.3.18 and companion 0.4.16 (candidate)
+## Map package 0.3.19 and companion 0.4.17
 
 - Upgrade the manifest to schema version 2 and require Modded Operations
-  `0.3.19` with Operator Mod API `0.2.0-alpha.3`.
+  `0.3.20` with Operator Mod API `0.2.0-alpha.3`.
 - Add the PVE-only `dense-forest-balanced-v1` profile: 45 m detection range,
   90-degree FOV, native-prefab maximum effective range, 38 m native wander,
   communications enabled, and counter-suppression disabled.
@@ -12,12 +12,22 @@
   distance is 39.44 m.
 - Restore every authored barberry `AI Collider` trigger on OPERATOR layer 18,
   `AI_VisionBlock`, before the Forest publishes readiness. Require exactly
-  118 direct and 156 perimeter blockers, for 274 total.
+  79 direct and 104 perimeter blockers, for 183 total. The 118 direct plus
+  156 perimeter bush objects use a Barberry 2, Barberry 3, Juniper cycle. The
+  91 Junipers do not ship the native blocker child and receive no synthetic
+  replacement.
 - Preserve the shipped `RaidManager.ServerSpawnAI(false)` population route,
   native AI prefab timing, weapons, projectile damage, and accuracy. Do not
   change PVP, vanilla operations, or another map package.
-- Keep both Unity bundles byte-identical to package 0.3.17. The candidate
+- Keep both Unity bundles byte-identical to package 0.3.17. The release
   changes only the manifest and managed runtime artifacts.
+- Create or reuse the map-scoped `AstarPath` and require an enabled,
+  co-located `Pathfinding.RVO.RVOSimulator`, matching vanilla `level16`.
+- Measure native BOT V2 movement from the `AgentController` child through
+  `BrainAI.agent.position`, not the stationary network-root transform.
+- Accept two complete 120-second exact-package runs with 12 and 10 native
+  bots, positive native delays, 12 and 9 moved bots, 4 and 4 bots moving toward
+  insertion, and authored vegetation sight-obstruction evidence.
 - Add exact geometry, native RVA/offset, schema, sight-layer, search-movement,
   diagnostic, and physical-acceptance documentation.
 

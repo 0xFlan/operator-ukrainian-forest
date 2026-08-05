@@ -54,7 +54,7 @@ def required_paths() -> tuple[str, ...]:
             "tools/audit_pvp_map_volume_profile.py",
             "schemas/operator-map-package-v2.schema.json",
             "decompiled/README.md",
-            "decompiled/release-0.4.16/OperatorUkrainianForest/OperatorUkrainianForestPlugin.cs",
+            "decompiled/release-0.4.17/OperatorUkrainianForest/OperatorUkrainianForestPlugin.cs",
             "packaging/README-PACKAGE-PLACEHOLDER.md",
             "UKRAINIAN_FOREST_TECHNICAL_BIBLE.md",
         )

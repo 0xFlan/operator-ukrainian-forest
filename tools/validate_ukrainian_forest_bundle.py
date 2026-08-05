@@ -214,6 +214,8 @@ REQUIRED_PINE_MATERIAL_BUILDER_SOURCE_FRAGMENTS = (
 # without adding player/character collision or touching a vanilla scene.
 REQUIRED_FOREST_VEGETATION_SIGHT_SOURCE_FRAGMENTS = (
     "ConfigureForestVegetationVisionBlockers(mapRoot.transform);",
+    "ForestPlayableBarberrySightBlockers = 79",
+    "ForestPerimeterBarberrySightBlockers = 104",
     'LayerMask.NameToLayer("AI_VisionBlock")',
     '!node.name.Equals("AI Collider", StringComparison.OrdinalIgnoreCase)',
     "collider.isTrigger = true;",
@@ -614,6 +616,10 @@ REQUIRED_PLAYABLE_PVE_BUILDER_SOURCE_FRAGMENTS = (
     "IsInsidePveMarkerFootprint(x, z)",
     "FullCrownPine10PrefabPath",
     "FullCrownPine11PrefabPath",
+    "DirectBarberryVisionBlockerCount = 79",
+    "PerimeterBarberryVisionBlockerCount = 104",
+    "ExpectedNativeVegetationVisionBlockerCount",
+    '"nativeBarberryVisionBlockers="',
 )
 # TerrainBRG is the official terrain vegetation route, but this project keeps
 # its first detail-prototype conversion behind an explicit private flag until

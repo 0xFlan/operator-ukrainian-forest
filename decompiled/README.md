@@ -8,11 +8,11 @@ The current snapshot is:
 
 ```text
 [MOD DLL] OperatorUkrainianForest.dll
-version: 0.4.16
-bytes: 297472
-SHA-256: 1B93F389137EEB003A37FF3DAB30B11DC21B159D0D4FD5A78E25BA6393407D7D
+version: 0.4.17
+bytes: 298496
+SHA-256: 16145AC7EF251A40CA6DFEFB13AC2DD5C2E2724FB8D156BE090EE96A3C7C4130
 decompiler: ILSpy command-line tool 10.1.1.8388
-output: decompiled/release-0.4.16
+output: decompiled/release-0.4.17
 ```
 
 The repository does not include the input DLL in normal Git history. Obtain
@@ -20,7 +20,7 @@ the DLL from the matching release asset. A reviewer can hash that DLL and run:
 
 ```powershell
 ilspycmd --disable-updatecheck --nested-directories -p `
-  -o .\decompiled\release-0.4.16 `
+  -o .\decompiled\release-0.4.17 `
   '<MOD_DLL>'
 ```
 

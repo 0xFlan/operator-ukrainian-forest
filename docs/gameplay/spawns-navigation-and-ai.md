@@ -17,7 +17,7 @@ The manifest declares `minEnemies=10` and `maxEnemies=15`. Modded Operations
 selects the inclusive host count. It filters installed armed AI prefabs and
 calls the shipped raid spawn method.
 
-Manifest `0.3.18` also declares the fixed, PVE-only
+Manifest `0.3.19` also declares the fixed, PVE-only
 `dense-forest-balanced-v1` profile. It uses 45 m detection, 90-degree FOV,
 native-prefab maximum effective range, 38 m native wander, communications,
 and no counter-suppression. See
@@ -48,16 +48,51 @@ The graph covers the playable wall, not the complete 94 by 168 m visual
 terrain. Graph coverage outside bullet walls would permit actors that cannot
 shoot each other.
 
+The graph must exist and be scanned before native population release.
+`RaidManager.GetValidSpawnPoint` at RVA `0x009DAC00` reads a candidate marker
+position and calls `AstarPath.GetNearest(Vector3)` before it finishes marker
+validation. Therefore, a missing `AstarPath.active` can throw from the native
+spawn path even when every marker exists and is grounded. Do not replace that
+path with manual AI instantiation. Publish the map-scoped A* service first,
+then call the shipped `RaidManager.ServerSpawnAI(false)` method.
+
+The graph service is not only `AstarPath`. In the extracted vanilla scene
+`Assets/Scenes/level16.unity`, GameObject file ID `141959` is named
+`Astar Navmesh` and contains both the `AstarPath` script (GUID
+`1e4c63e1f2966ee0f81106971d67c21e`) and an enabled
+`Pathfinding.RVO.RVOSimulator` (GUID
+`22186c4d47c31b5848d7d9a4f063bae1`). Forest uses the same component
+co-location. It first reuses a simulator on the new A* host, then reuses
+`RVOSimulator.active`, and only then creates a new enabled simulator on the
+host. A missing active simulator fails the navigation contract. Do not create
+a separate transform-forcing movement loop.
+
 The native wander selection uses the bot's current position and this graph.
-The framework preserves `WanderTimer` and `Patience`, then supplies a 38 m
-radius. Contacts wait before their first choice and can expand their search
-over repeated choices.
+The framework preserves `WanderTimer` and `Patience`, supplies a 38 m radius,
+and sets the vanilla marker field `BotSpawnDetails.idleState` to `Wander` for
+this profiled PVE operation. `RaidManager.ApplyBotSpawnSettings` copies that
+field to `BrainAI.idleStates`. Without it, `BrainAI.UpdateStateMachine` calls
+`Idle()` instead of `Wander(dt)`, and the radius has no effect. Contacts wait
+before their first choice and can expand their search over repeated choices.
+
+The shipped `BOT V2` hierarchy separates network ownership from navigation.
+`BrainAI` is on root file ID `1709254077376921`. `AgentController` and the
+enabled `FollowerEntity` are on child `SK_Insurgent_P8`, file ID
+`1730242686860875`. Measure `brain.agent.position` when
+`brain.agent.entityExists` is true. `brain.transform.position` is only a
+registration/teardown fallback; using it as the main metric produces a false
+stationary-bot result.
 
 ## Foliage sight cover
 
-The 118 direct and 156 perimeter barberry prefabs contain authored inactive
-`AI Collider` trigger children on layer 18, `AI_VisionBlock`. The Forest
-companion enables all 274. It fails its exact scene application if any are
+The 118 direct and 156 perimeter bush objects use the deterministic prefab
+cycle `Bush_Barberry_Desktop_2`, `Bush_Barberry_Desktop_3`, then
+`Juniper_Bush_01_Var4_baked_single`. Both barberry prefabs contain an authored
+inactive `AI Collider` trigger child on layer 18, `AI_VisionBlock`. Juniper
+does not. Therefore, the exact contract is 79 direct plus 104 perimeter
+blockers, for 183 total. The other 91 objects are Junipers. The Forest
+companion enables all 183 and creates no synthetic Juniper blocker. It fails
+its exact scene application if any native blocker is
 missing or inactive. The triggers participate in the shipped `EyesAI`
 linecast. They do not form movement walls, and the current bullet mask does
 not include layer 18.

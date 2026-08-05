@@ -3,7 +3,7 @@
   "schemaVersion": 2,
   "packageId": "community.ukrainian-forest",
   "displayName": "Ukrainian Forest",
-  "version": "0.3.18",
+  "version": "0.3.19",
   "maps": [
     {
       "mapId": "community.ukrainian-forest.ukrainian-forest",

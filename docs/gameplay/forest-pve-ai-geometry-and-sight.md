@@ -3,10 +3,12 @@
 ## Purpose and evidence status
 
 This page records the exact Ukrainian Forest PVE AI contract in map package
-`0.3.18`, Forest companion `0.4.16`, Modded Operations `0.3.19`, and Operator
+`0.3.19`, Forest companion `0.4.17`, Modded Operations `0.3.20`, and Operator
 Mod API `0.2.0-alpha.3`. The implementation and static evidence are
-`PROVEN-STATIC`. A physical first-launch and repeat-launch play test is still
-required before this revision can be labeled `SUPPORTED`.
+`SUPPORTED` for the current accepted build. One fresh process completed an
+initial operation and the shipped Restart Operation route. Both runs reached
+the detailed Forest world contract, spawned 10 through 15 grounded enemies,
+and completed a 120-second native navigation/sight window.
 
 The profile affects only the PVE operation whose manifest contains it. The
 Forest PVP operation omits the profile. Vanilla operations and other map
@@ -84,6 +86,14 @@ the shipped `RaidManager.ServerSpawnAI(false)` population path. The current
 native `RaidManager.ApplyBotSpawnSettings` copies that marker value to
 `BrainAI.WanderDistance` at offset `0x1C8`.
 
+It also writes `BotSpawnDetails.idleState=Wander`. The native spawn method
+copies marker offset `0x20` to `BrainAI.idleStates` offset `0x2D4`. The native
+`BrainAI.UpdateStateMachine` reads `CurrentState` at offset `0x2D0`. For the
+`Idle` state, substate `Idle` calls `Idle()`, substate `Wander` calls
+`Wander(dt)`, and substate `Patrol` calls `Patrol(dt)`. A 38 m radius with the
+default `Idle` substate does not move. This is the exact reason the rejected
+0.3.19 runtime kept every Forest bot stationary for 120 seconds.
+
 The current `BrainAI.Wander(float)` body is at RVA `0x008D7900`. It does not
 select a search destination at spawn. It first waits until:
 
@@ -110,6 +120,23 @@ at 0, 10, 30, 60, 90, and 120 seconds. `movedTowardInsertion` compares each
 bot with the player's captured initial insertion position. It does not force a
 destination and does not change native search behavior.
 
+The diagnostic must sample `brain.agent.position` when the native entity
+exists. The shipped `BOT V2` prefab puts `BrainAI` on root file ID
+`1709254077376921`, but puts `AgentController` and the enabled
+`Pathfinding.FollowerEntity` on child `SK_Insurgent_P8`, file ID
+`1730242686860875`. `brain.transform.position` can remain fixed while the
+native model/navigation child moves. A rejected test used the root and
+reported a false `0.00 m`; the accepted test uses the controller position.
+
+Forest also recreates the exact vanilla map navigation service shape. The
+extracted `Assets/Scenes/level16.unity` GameObject file ID `141959`, named
+`Astar Navmesh`, co-locates `AstarPath` and an enabled
+`Pathfinding.RVO.RVOSimulator`. Forest method
+`EnsureStandaloneNavigationGraph` now publishes the scanned map `AstarPath`
+and reuses or creates that enabled co-located RVO simulator. The companion
+does not move an AI transform. Native `FollowerEntity` remains the movement
+owner.
+
 ## Native foliage sight occlusion
 
 Range and FOV do not make foliage opaque. OPERATOR's current `EyesAI` uses
@@ -134,9 +161,13 @@ if (node.name.Equals("AI Collider", StringComparison.OrdinalIgnoreCase) &&
 }
 ```
 
-The scene has exactly 118 direct playable bushes and 156 perimeter bushes,
-for 274 authored blockers. The companion calls `Physics.SyncTransforms()` and
-rejects the exact Forest scene unless all 274 blockers are found and active.
+The scene has exactly 118 direct playable bushes and 156 perimeter bushes.
+The placement cycle is Barberry 2, Barberry 3, then Juniper. Only the two
+barberry prefabs ship the native inactive `AI Collider` child. This gives 79
+direct plus 104 perimeter blockers, or 183 total. The other 91 bushes are
+Junipers and receive no synthetic blocker. The companion calls
+`Physics.SyncTransforms()` and rejects the exact Forest scene unless all 183
+native blockers are found and active.
 This happens in `ProcessStandalonePackageScene` before the map publishes its
 applied state.
 
@@ -204,8 +235,8 @@ Expected log fragments are:
 
 ```text
 aiProfile=dense-forest-balanced-v1(range=45.0m,fov=90.0,maxEffective=-1.0m,wander=38m,comms=True,counterSuppression=False)
-Forest vegetation sight cover enabled: authored=274, activeInForestHierarchy=274, expected=274, layer=18:AI_VisionBlock.
-Profiled PVE native AI contract: operation=community.ukrainian-forest.pve, profile=dense-forest-balanced-v1, source=spawn, brains=<10..15>, nativeInitialWanderDelay=<positiveMin>..<positiveMax>s, detection=45.0..45.0m, fov=90.0..90.0, wander=38..38m, comms=<N>/<N>.
+Forest vegetation sight cover enabled: authored=183, activeInForestHierarchy=183, expected=183, layer=18:AI_VisionBlock.
+Profiled PVE native AI contract: operation=community.ukrainian-forest.pve, profile=dense-forest-balanced-v1, source=<spawn|native-network-spawn>, brains=<10..15>, nativeInitialWanderDelay=<positiveMin>..<positiveMax>s, detection=45.0..45.0m, fov=90.0..90.0, wander=38..38m, idleWander=<N>/<N>, comms=<N>/<N>.
 Profiled PVE AI snapshot: operation=community.ukrainian-forest.pve, profile=dense-forest-balanced-v1, scheduled=<0|10|30|60|90|120>s, elapsed=<T>s, live=<N>, moved>=1m=<N>, movedTowardInsertion>=5m=<N>, movementMean=<M>m, movementMax=<M>m, actualSeenTarget=<N>, sameMaskSightProbe(vegetation=<N>,other=<N>,clearOrPlayer=<N>), states=<stateCounts>.
 ```
 
@@ -213,3 +244,23 @@ The same-mask sight probe is geometry evidence. A vegetation count shows that
 the bot-to-player segment first met layer 18. The native
 `CurrentSeenTarget` count and physical behavior remain the acquisition
 evidence. Do not accept a run from the synthetic linecast alone.
+
+## Accepted two-run results
+
+The accepted log contains all `0, 10, 30, 60, 90, 120` second snapshots for
+both operation generations and the completion line for each generation.
+
+| Generation | Live Forest AI | Native delay range | Moved at least 1 m at 120 s | Moved at least 5 m toward north insertion | Mean displacement | Maximum displacement |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Initial launch | `12` | `6.99..40.58 s` | `12` | `4` | `14.70 m` | `40.16 m` |
+| Shipped restart | `10` | `9.04..42.12 s` | `9` | `4` | `23.73 m` | `46.87 m` |
+
+At 10 seconds, the first generation had `1/12` bot displaced at least 1 m and
+zero displaced 5 m toward insertion. At 30 seconds, `8/12` bots had moved and
+zero were at least 5 m closer to insertion. This is a searching
+population, not an immediate northbound rush. Both generations recorded
+layer-18 vegetation as the first
+hit of at least one live bot-to-player same-mask linecast. The repository
+verifier accepted both generations with detection `45`, FOV `90`, wander
+`38`, population `10..15`, positive native delay, search displacement, and
+vegetation evidence.

@@ -7,6 +7,7 @@ Core validates package closure
 -> Modded Operations loads dependency bundles in manifest order
 -> Modded Operations loads the scene bundle last
 -> native Cerberus flow loads the exact streamed scene
+-> Modded Operations calls shipped GameManagerNetwork.ShowLoadingScreen
 -> Modded Operations reconstructs and binds the declared TerrainData
 -> Modded Operations verifies player markers against walkable collision
 -> Forest companion observes the exact map marker and shared TerrainData
@@ -17,9 +18,27 @@ Core validates package closure
 The framework retains both bundles for the operation generation. It remains
 the only unload owner. Modded Operations exposes
 `LoadVerifiedMapDependencyAsset<T>` for bounded package assets, but Forest
-`0.4.15` does not use that API in its active pine material path. Live `0.4.12`
+`0.4.17` does not use that API in its active pine material path. Live `0.4.12`
 testing returned no raw pine assets at that call site. The companion never
 loads or unloads a second dependency bundle.
+
+For package `0.3.19`, the dependency bundle is exactly `630271199` bytes and
+the scene bundle is exactly `17598605` bytes. In the exact combined-package
+run, their loads took `24.449 s` and `0.833 s`; verified registration took
+`25.347 s` total. The Confirm route joined existing selected-map prefetch and
+waited `23.442 s` for the remaining work. Do not compare this cold, verified
+647869804-byte load directly with a shipped scene whose dependencies are
+already resident.
+
+`CerberusNativeTabFix.FixRunner.OnSceneLoaded` calls
+`ShowNativeLoadingScreenForPackageScene` immediately after it releases old
+scene contracts and before `TryPrepareRuntimeTerrain`. That method uses the
+shipped `GameManagerNetwork.ShowLoadingScreen()` body. On the pinned build,
+the show RVA is `0x00916210` and the hide RVA is `0x0090E950`. The native
+manager owns the later hide. The release diagnostic must record both
+`LoadingScreen.activeSelf=True` and `activeInHierarchy=True`. Do not use
+`LoadingScreenVisible`; its getter at RVA `0x0091A840` returns the private
+`_hideLoadingScreenSoon` byte at offset `0x2A4`, not canvas visibility.
 
 The framework does not implement Forest terrain equations, tree placement,
 pine materials, or A* construction. Its generic `TryPrepareRuntimeTerrain`
@@ -41,6 +60,13 @@ The combined static and runtime release gate requires these items:
 - 36 full-crown playable pines exist;
 - zero legacy bare pines exist;
 - the map-owned A* service has one valid graph.
+
+The exact release run must also show the shipped loading canvas on first
+launch and restart before Forest preparation begins. If the portable brown
+proxy remains visible after the world contract says `valid=True`, treat that
+as a presentation failure. If the world contract reports portable/error
+shaders or invalid TerrainData, treat it as a map reconstruction failure.
+These are different faults and use different repairs.
 
 The framework's terrain, marker, collision, and readiness checks prevent
 actor creation before generic scene services are ready. The companion world

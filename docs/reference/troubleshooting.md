@@ -2,9 +2,28 @@
 
 ## Brown flat terrain
 
-The native TerrainData did not bind, the layer textures are absent, or the
-fallback mesh became active. Verify both lossless payloads, all nine layer
-textures, terrain dimensions, and shared Terrain/TerrainCollider data.
+First decide whether the frame is a transient portable proxy or a persistent
+world failure.
+
+For a transient frame before readiness, verify the framework called
+`ShowNativeLoadingScreenForPackageScene` at additive-scene entry. The exact
+release log must show
+`loadingScreenActiveSelf=True` and
+`loadingScreenActiveInHierarchy=True` before Forest terrain or material
+repair. On the pinned build, the shipped show RVA is `0x00916210` and the hide
+RVA is `0x0090E950`. Do not use `LoadingScreenVisible` as a canvas test; its
+getter at RVA `0x0091A840` reads `_hideLoadingScreenSoon` at offset `0x2A4`.
+
+For a brown surface that remains after readiness, the native TerrainData did
+not bind, the layer textures are absent, or the fallback mesh stayed active.
+Verify both lossless payloads, all nine layer textures, terrain dimensions,
+and shared Terrain/TerrainCollider data. Require
+`portableOrErrorShaderRenderers=0` in the Forest world contract. Do not repair
+a persistent TerrainData failure by extending the loading screen.
+
+The exact combined-package cold run took `24.449 s` for the 630271199-byte
+dependency bundle and `0.833 s` for the scene bundle. A long verified read is
+not by itself proof of a brown-world failure.
 
 ## Player below terrain on repeat launch
 

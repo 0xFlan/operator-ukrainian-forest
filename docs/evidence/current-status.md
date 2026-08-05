@@ -1,150 +1,161 @@
 # Current evidence status
 
-## Candidate 0.4.16 static state
+## Release state
 
-Forest companion `0.4.16`, map manifest `0.3.18`, Modded Operations `0.3.19`,
-and Operator Mod API `0.2.0-alpha.3` add a fixed Forest-only PVE AI profile.
-The schema/API, manifest ownership, native marker writes, 70 by 140 m geometry,
-spawn-distance calculations, 38 m delayed native wander, and exact activation
-of all 274 authored `AI_VisionBlock` barberry triggers are `PROVEN-STATIC`.
+The current pair is:
 
-This candidate does not change PVP, vanilla operations, another package,
-weapon accuracy, bullet damage, or the two Unity bundles. It still requires a
-fresh first-run and repeat-run physical behavior test. Read
-[Forest PVE AI geometry, sight, and search profile](../gameplay/forest-pve-ai-geometry-and-sight.md).
+```text
+Forest companion=0.4.17
+map manifest=0.3.19
+required Modded Operations=0.3.20
+required Operator Mod API=0.2.0-alpha.3
+Unity authoring version=6000.3.8f1
+```
 
-The exact candidate artifacts are:
+The exact release artifacts are:
 
 ```text
 OperatorUkrainianForest.dll
-bytes=297472
-sha256=1B93F389137EEB003A37FF3DAB30B11DC21B159D0D4FD5A78E25BA6393407D7D
+bytes=298496
+sha256=16145AC7EF251A40CA6DFEFB13AC2DD5C2E2724FB8D156BE090EE96A3C7C4130
 
-OperatorUkrainianForestStandalone_v0.4.16.zip
-bytes=654833608
-sha256=EB23FF1F35C3DE8D4BB32A5C6B77EAC61B921452DA3293646B52BBB8C3CEEE1E
+OperatorUkrainianForestStandalone_v0.4.17.zip
+bytes=654835155
+sha256=BA7B637F423FBEA21F1FBECBF520CE09E6C3AAB56B928C00E1D425576DD6F595
 
-OperatorUkrainianForestComplete_v0.4.17.zip
-bytes=655763669
-sha256=CFEE7BFC6DA59D698DB2913F661302AC0C1CAF3AFFFC10F8743B98AE46EC806B
+OperatorUkrainianForestComplete_v0.4.18.zip
+bytes=655785073
+sha256=BAB108D172B647D7CF2B79F8A4E6851064A1601A135C1275909928B852A7EEFE
 ```
 
-Both ZIPs passed complete 7-Zip integrity tests. The changed DLLs and manifest
-were deployed with OPERATOR closed, and installed hashes match the stages.
+Both ZIPs passed complete 7-Zip integrity tests. Every internal checksum entry
+matches its staged file. The Forest-only archive contains exactly one DLL:
+`OperatorUkrainianForest.dll`. It does not contain Core, Modded Operations, a
+QA driver, a log, a PDB, or a forced-scene control.
 
-## Accepted live result
+## Bundle and manifest closure
 
-The player accepted current tree levels on 2026-08-04. This accepts the
-family-aware one-sixth datum, the broad-oak bounded lower-root contact, and the
-0.25 m oak embed for the tested map build.
+The external validator passed with zero errors. The manifest records match
+the staged files:
 
-## Rejected results
+| Package-relative file | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `content/operator_ukrainian_forest` | `630271199` | `09679986bec2abd40a4fe45d2d4559e645a9c30183d6d2926d0709af18475138` |
+| `content/operator_ukrainian_forest_scene` | `17598605` | `eda200913a03f478c08d70c75d0cadd91d30bfac30d37525ca8e1f5efc40a6fe` |
+| `lighting/AgX_Powerful_RGBAHalf_32.bytes` | `262144` | `71352890a0560d680be154567e5e01cbd9b41fa0eb5997029ec7cedb3a42795f` |
+| `media/ukraine_forest_preview.jpg` | `6385660` | `9d18a3abfa93b8b0f17a721f20731930a618b971f0b1cbd3fb97da3305ff4255` |
 
-Forest companion `0.4.11` logged three failures:
+The two bundles total `647869804` bytes. In the exact combined-package run,
+the dependency bundle took `24.449 s`, the scene bundle took `0.833 s`, and
+verified registration took `25.347 s` total. Confirm waited `23.442 s` for
+the remaining selected-map work. This is expected verified content I/O.
+Modded Operations prefetches only the selected map and enters the shipped
+loading canvas before the additive scene can expose its portable proxy.
+
+## Accepted world contract
+
+First launch and native restart both produced the complete detailed forest.
+The accepted world contract is:
 
 ```text
-Complete raw pine material state FAILED for pine_bark
-Complete raw pine material state FAILED for Pine_Needle
-Complete raw pine material state FAILED for Trunk_pine_var4
+valid=True
+transforms=7079
+renderers=5533
+activeRenderers=1931
+portableOrErrorShaderRenderers=0
+activeColliders=198
+groundedPveMarkers=36/36
+pveMarkersInsidePlayableBounds=36/36
+fullCrownPlayablePines=36
+invalidFullCrownPines=0
+legacyBarePines=0
+astarGraphs=1
+pveMarkersOnGraph=36/36
 ```
 
-The companion attempted to discover a framework-owned bundle through global
-Unity bundle enumeration. That method did not return the required asset in the
-live IL2CPP path. The map fell back to incomplete proxy state. The player saw
-white lower pine geometry.
+The exact combined release package logged
+`LoadingScreen.activeSelf=True` and `activeInHierarchy=True` before Forest
+terrain/material preparation on first launch and native restart. Its captured
+player frame shows the complete terrain, grass, trees, foliage, materials,
+weapon, and sky. The brown-proxy presentation regression is closed for this
+tested archive.
 
-Forest `0.4.12` then called the framework verified dependency-asset API. The
-live log still recorded all three assets as absent. It recorded zero borrowed-
-asset lines and zero complete-state-applied lines. The fallback changes made
-all pine branches white. This direct player-camera result rejects `0.4.12`.
+## Navigation and native bot movement
 
-## Current candidate
+The companion creates or reuses one map-scoped `AstarPath`. It requires one
+enabled, co-located `Pathfinding.RVO.RVOSimulator`, matching vanilla
+`level16` and its `Astar Navmesh` GameObject.
 
-Forest `0.4.13` is also rejected. It assigned
-`Shader Graphs/BotD_Graph_Lit` to `pine_bark` and `Trunk_pine_var4`. The live
-material audit proved that assignment. The player camera showed white trunks
-and branches.
+The shipped `BOT V2` root owns `BrainAI` and `NetworkIdentity`. The moving
+`SK_Insurgent_P8` child owns `AgentController` and enabled `FollowerEntity`.
+Runtime movement is measured through `brain.agent.position`; the network-root
+transform is not a valid movement metric.
 
-Read-only inspection of the installed vanilla objects then established the
-exact contract:
+## Forest-only PVE profile and foliage sight
 
-- `sharedassets21.assets` material path ID `11`, `Pine_Needle`, points to
-  shader path ID `242`;
-- material path IDs `7` and `14`, `pine_bark` and `Trunk_pine_var4`, point to
-  shader path ID `237`;
-- `globalgamemanagers.assets` resolves path ID `242` to
-  `Shader Graphs/BotD_Graph_Lit_TranslucentAlphaCutoff` and path ID `237` to
-  `Shader Graphs/SeedMesh_Tree_Bark`;
-- the SeedMesh shader consumes `_MainTex`, `Normal_vegetation`, and
-  `mask_vegetation`.
+Manifest `0.3.19` declares `dense-forest-balanced-v1` only for the PVE
+operation:
 
-Forest `0.4.14` implemented this exact mapping. Live testing confirmed that
-white trunks and branches were fixed. The player then reported glossy pine
-surfaces and a blinding sun. Direct shader-property inspection proved that
-the active SeedMesh smoothness property is `Vector1_DDCDCAD2`, not the generic
-`_Smoothness` properties used by the audit. Direct vanilla scene inspection
-also proved that `0.4.14` used the brighter `PVP map` sun and post stack:
-52,241.375 lux, bloom `0.359`, and screen-space lens-flare intensity `1`.
+```text
+detection=45 m
+FOV=90 degrees
+maximum effective range=-1 (preserve native prefab)
+wander=38 m
+communications=true
+counter suppression=false
+population=10..15
+```
 
-Forest `0.4.15` keeps the accepted shader and texture mapping. It adds the
-exact hashed SeedMesh properties from material path IDs `7` and `14`. The map
-manifest selects `native-outdoor-v1`; Modded Operations `0.3.18` owns and
-applies the corresponding `level11/PVP Woods Warehouse` day Volume: 30,000
-lux, 5,500 K, bounce intensity `5`, bloom `0.03`, and lens-flare intensity
-`0.5`. The companion compiles with zero warnings and zero errors. The private
-and public runtime source files are byte-identical. The active standalone frame
-loop no longer calls the legacy
-map-local `ProcessModdedCerberusUi` route. Modded Operations is the only
-Cerberus and launch owner. The staged and installed 296,960-byte private-build
-DLL has SHA-256
-`86F9FC38CC519A68B1AC3B0E506828519D7E064CA9FD0468886C7D183A9A7903`.
-Unity `6000.3.8f1` rebuilt both bundles from the current manual layout. The
-630,271,199-byte dependency bundle has SHA-256
-`09679986BEC2ABD40A4FE45D2D4559E645A9C30183D6D2926D0709AF18475138`.
-The 17,598,605-byte scene bundle has SHA-256
-`EDA200913A03F478C08D70C75D0CADD91D30BFAC30D37525CA8E1F5EFC40A6FE`.
-The in-editor terrain and scene gates passed. The external bundle validator
-passed with zero errors.
+The companion activates exactly 183 authored inactive `AI Collider` children
+on layer 18 `AI_VisionBlock`: 79 direct and 104 perimeter barberry instances.
+The other 91 bushes are Junipers. Their native prefab has no blocker child, so
+the companion creates no synthetic blocker. All sight colliders remain
+triggers and do not become movement or bullet walls.
 
-The `0.3.17` four-file package and companion `0.4.15` were staged and deployed
-with OPERATOR closed. All staged and installed manifest records match their
-declared byte lengths and SHA-256 values. This deployment result does not close
-the live acceptance gates below.
+One fresh process completed a first launch and a shipped same-process restart.
+Both 120-second windows passed the runtime verifier:
 
-The 2026-08-04 local live matrix accepts these results on the pinned build:
+| Run | Native bots | Native delay | Moved at least 1 m | Moved at least 5 m toward insertion | Mean displacement | Maximum displacement | Vegetation evidence |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| First launch | 12 | `6.99..40.58 s` | 12 | 4 | `14.70 m` | `40.16 m` | present |
+| Native restart | 10 | `9.04..42.12 s` | 9 | 4 | `23.73 m` | `46.87 m` | present |
 
-- one physical Cerberus Confirm starts the first 11:00 operation;
-- the player spawns above live terrain with camera, body, weapon, and movement;
-- both opaque pine slots are brown and textured without the rejected white or
-  glossy surface;
-- foliage uses visible green alpha-cutout needles;
-- the 30,000-lux Woods Warehouse day profile has no rejected sun washout;
-- all 36 PVE markers are grounded, in bounds, and on the A* graph;
-- the chosen PVE populations were 15 and 10, both inside the manifest range;
-- leaving the operation returns to the main menu without a hallway hold;
-- Lone Wolf re-entry and one repeat Confirm load the cached scene without the
-  `MAP LOADED !BUG!` loop;
-- the repeat player spawns above terrain; and
-- the 02:00 view uses four-tube white phosphor, shows terrain outside ECOTI,
-  and logs `nightAmbient=True` and `whitePhosphor=True`.
+The exact-package two-run log has SHA-256
+`DD8F2B6DB569F12ADB14358C764ECDAFB0E8E07709D2CB2C81E6CF968B05713B`.
+The smoke trace has SHA-256
+`B33D745321F4A11F8272AEEA162531683D39185BF0574129B7524AA6452214E`.
+The first-launch player-camera capture has SHA-256
+`6823B4933ACA51BBB4C319D77EFDC8ACD4BDC910F5A3BF092A51993DF955692B`.
+The restart capture has SHA-256
+`D2CEAF125C2105D52F191FB596AEA78955618CAF1C47259FA1A6DDA82C7F1C9E`.
 
-The 2026-08-04 bounded KIA test used the normal Cerberus PVE launch. It killed
-the owned player through the current native `Health` command handler, observed
-the native dead state, invoked the current `GameManagerNetwork`
-fail-operation RPC handler, and invoked the real
-`MissionFailedPopup/RestartOperation` control. The restarted operation loaded
-the exact Forest scene with a new scene handle. It restored one owned playable
-player and created 14 active `BrainAI` instances in the Forest scene. All 14
-AI instances were grounded. The largest absolute AI-to-Terrain height
-difference was 0.03 m. This result accepts the same-process KIA restart gate.
+## Other accepted results
 
-The accepted framework DLL is 151,552 bytes with SHA-256
-`71F21527FF959DBCF3C7AD1894937F56A9D931E0BF1A6B038C857249861A745C`.
-The accepted companion and bundle identities remain the values above.
+The pinned local build accepts:
 
-## Other open gates
+- one physical Cerberus Confirm on first and repeat launch;
+- above-terrain player spawn with camera, body, weapon, movement, and input;
+- PVE population inside the 10-through-15 range and inside playable walls;
+- all PVE markers grounded and on graph;
+- family-aware one-sixth tree grounding with accepted oak contact;
+- non-white, non-glossy pine bark and branches;
+- green alpha-cutout pine needles;
+- 30,000-lux PVP Woods Warehouse day lighting without the rejected sun wash;
+- 02:00 four-tube white phosphor with terrain visible outside ECOTI;
+- unload and Lone Wolf re-entry without an armory hallway hold;
+- alive same-process restart without the `MAP LOADED !BUG!` loop; and
+- KIA restart through the shipped Mission Failed UI, with one owned player and
+  14 of 14 AI grounded within `0.03 m` of Terrain.
 
-- Forest `0.4.16` first-launch and same-process repeat-launch AI search,
-  foliage occlusion, acquisition, and reciprocal firearm behavior.
-- PVE reciprocal firearm damage.
-- Host/remote PVP team-side and round lifecycle.
+## Rejected historical results
+
+Forest `0.4.11` and `0.4.12` did not recover the required raw pine material
+state. Forest `0.4.13` assigned the wrong opaque pine shader. Forest `0.4.14`
+fixed the white surface but retained glossy values and the over-bright PVP-map
+day donor. These versions are archived evidence, not current instructions.
+
+## Open acceptance gates
+
+- Reciprocal PVE firearm damage after the current package build.
+- Host and remote-client PVP team-side, freeze, death, respawn, score, round,
+  restart, and return lifecycle.
