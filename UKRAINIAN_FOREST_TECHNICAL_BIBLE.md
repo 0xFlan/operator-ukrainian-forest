@@ -543,8 +543,11 @@ candidate. Local player-camera testing accepts first 11:00 launch, exact day
 values, pine materials, tree contact, operation unload, Lone Wolf re-entry,
 one-click repeat launch, above-terrain repeat spawn, the 10-to-15 PVE count
 contract, and the 02:00 white-phosphor render path. Reciprocal PVE firearm
-damage, KIA restart, and the two-peer PVP round matrix remain separate
-acceptance gates.
+damage and the two-peer PVP round matrix remain separate acceptance gates.
+The 2026-08-04 bounded test accepts same-process KIA restart: the native death
+state and failure popup appeared, the real `RestartOperation` control loaded a
+new Forest scene handle, one owned playable player returned, and 14 of 14
+active Forest `BrainAI` instances were grounded within 0.03 m of Terrain.
 
 The large verified bundle and complete drag-and-drop archives belong on a
 GitHub Release or Nexus file page, not in normal Git history. Git contains the
