@@ -3,7 +3,7 @@
   "schemaVersion": 2,
   "packageId": "community.ukrainian-forest",
   "displayName": "Ukrainian Forest",
-  "version": "0.3.19",
+  "version": "0.3.21",
   "maps": [
     {
       "mapId": "community.ukrainian-forest.ukrainian-forest",
@@ -145,13 +145,13 @@
   "files": [
     {
       "path": "content/operator_ukrainian_forest",
-      "bytes": 630271199,
-      "sha256": "09679986bec2abd40a4fe45d2d4559e645a9c30183d6d2926d0709af18475138"
+      "bytes": 630326573,
+      "sha256": "b58bf6c4e4bc7ddf4ad753f7496e3ca9a116c2aeb685428faeb8a83cc0c465a1"
     },
     {
       "path": "content/operator_ukrainian_forest_scene",
-      "bytes": 17598605,
-      "sha256": "eda200913a03f478c08d70c75d0cadd91d30bfac30d37525ca8e1f5efc40a6fe"
+      "bytes": 17613729,
+      "sha256": "0e67bee91488c9f66f28454d15a177d0eda2debf6a7944c625932b334f1712a8"
     },
     {
       "path": "lighting/AgX_Powerful_RGBAHalf_32.bytes",

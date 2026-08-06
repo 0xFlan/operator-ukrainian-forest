@@ -20,9 +20,9 @@ before you build.
 
 | Component | Version |
 | --- | --- |
-| Forest companion | `0.4.17` |
-| Map package manifest | `0.3.19` |
-| Required Modded Operations | `0.3.20` |
+| Forest companion | `0.4.19` |
+| Map package manifest | `0.3.21` |
+| Required Modded Operations | `0.3.22` |
 | Required Operator Mod API | `0.2.0-alpha.3` |
 | Unity authoring version | `6000.3.8f1` |
 
@@ -33,14 +33,14 @@ use `Shader Graphs/SeedMesh_Tree_Bark`, not `Shader Graphs/BotD_Graph_Lit`.
 Companion `0.4.14` proved the shader and texture mapping and removed the white
 surface failure. Live testing rejected its generic smoothness audit and its
 over-bright PVP-map daylight transplant. Companion `0.4.15` uses the actual
-hashed `SeedMesh_Tree_Bark` controls. Modded Operations `0.3.20` applies the
+hashed `SeedMesh_Tree_Bark` controls. Modded Operations `0.3.22` applies the
 installed `PVP Woods Warehouse` `native-outdoor-v1` daylight contract selected
 by the map manifest. Local live testing accepts textured non-glossy trunks,
 green alpha-cutout foliage, the day profile, unload, repeat launch, player
-grounding, and 02:00 white-phosphor NVG behavior. Companion `0.4.17` also
+grounding, and 02:00 white-phosphor NVG behavior. Companion `0.4.19` also
 restores the exact 183 authored native barberry sight blockers: 79 direct and
 104 perimeter. The other 91 bushes are Junipers that do not contain the
-native blocker child. Manifest `0.3.19` adds the Forest-only
+native blocker child. Manifest `0.3.21` contains the Forest-only
 `dense-forest-balanced-v1` PVE profile: 45 m detection,
 90-degree FOV, preserved native weapon range, 38 m delayed native wander,
 communications on, and counter-suppression off. Two complete first-launch and
@@ -48,8 +48,15 @@ restart runtime windows accept 12 and 10 native bots,
 positive native search delays, movement, movement toward insertion, and
 authored foliage sight obstruction. The Forest companion also creates the
 vanilla co-located `AstarPath` and enabled `RVOSimulator` services required by
-the shipped `FollowerEntity` movement child. Read
+the shipped `FollowerEntity` movement child. Package `0.3.21` also places the
+single locked PVE extraction trigger over the northern Team 1/PVE insertion.
+After the native live-AI population reaches zero, the player returns north,
+uses the 15-second shipped extraction timer, sees the exact current-build ATAK
+exfil marker, and receives the shipped Mission Successful After Action Report.
+Read
 [Forest PVE AI geometry, sight, and search profile](docs/gameplay/forest-pve-ai-geometry-and-sight.md)
+and
+[PVE completion, exfil, and ATAK](docs/gameplay/pve-completion-exfil-and-atak.md)
 and
 [current status](docs/evidence/current-status.md) before release.
 
@@ -62,7 +69,7 @@ and
 | `packaging` | Drag-and-drop release-layout placeholders. |
 | `source/runtime_bundle_project/Assets/Editor` | Exact Unity authoring and validation tools. |
 | `source/operator_map_packages` | Manifest without private payload files. |
-| `schemas/operator-map-package-v2.schema.json` | Exact closed schema used by manifest `0.3.19`. |
+| `schemas/operator-map-package-v2.schema.json` | Exact closed schema used by manifest `0.3.21`. |
 | `tools/validate_ukrainian_forest_bundle.py` | Emitted-bundle and source validator. |
 | `docs` | Exact construction, asset, runtime, and test procedures. |
 

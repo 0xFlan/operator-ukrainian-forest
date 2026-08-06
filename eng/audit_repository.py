@@ -54,7 +54,7 @@ def required_paths() -> tuple[str, ...]:
             "tools/audit_pvp_map_volume_profile.py",
             "schemas/operator-map-package-v2.schema.json",
             "decompiled/README.md",
-            "decompiled/release-0.4.17/OperatorUkrainianForest/OperatorUkrainianForestPlugin.cs",
+            "decompiled/release-0.4.19/OperatorUkrainianForest/OperatorUkrainianForestPlugin.cs",
             "packaging/README-PACKAGE-PLACEHOLDER.md",
             "UKRAINIAN_FOREST_TECHNICAL_BIBLE.md",
         )
@@ -81,6 +81,83 @@ def main() -> int:
     for relative in required_paths():
         if not (ROOT / relative).is_file():
             errors.append(f"missing required source/publication file: {relative}")
+
+    if ROOT.name == "operator-ukrainian-forest":
+        authored = (ROOT / "source/runtime/OperatorUkrainianForestPlugin.cs").read_text(
+            encoding="utf-8", errors="replace"
+        )
+        builder = (
+            ROOT
+            / "source/runtime_bundle_project/Assets/Editor/BuildHillyUkrainianForestBundle.cs"
+        ).read_text(encoding="utf-8", errors="replace")
+        decompiled = (
+            ROOT
+            / "decompiled/release-0.4.19/OperatorUkrainianForest/OperatorUkrainianForestPlugin.cs"
+        ).read_text(encoding="utf-8", errors="replace")
+        decompiled_readme = (ROOT / "decompiled/README.md").read_text(
+            encoding="utf-8", errors="replace"
+        )
+        manifest = json.loads(
+            (
+                ROOT
+                / "source/operator_map_packages/community.ukrainian-forest/operator-map-package.json"
+            ).read_text(encoding="utf-8")
+        )
+
+        for fragment in (
+            'public const string PluginVersion = "0.4.19";',
+            "ConfigureForestVegetationVisionBlockers(mapRoot.transform)",
+            "graph.SetDimensions(width, depth, nodeSize);",
+        ):
+            if fragment not in authored:
+                errors.append(f"current authored Forest contract is missing: {fragment}")
+        for fragment in (
+            '[BepInPlugin("operator.ukrainianforest", "Operator Ukrainian Forest", "0.4.19")]',
+            'public const string PluginVersion = "0.4.19";',
+            "ConfigureForestVegetationVisionBlockers(mapRoot.transform)",
+            ".SetDimensions(num2, num3, 1f);",
+        ):
+            if fragment not in decompiled:
+                errors.append(f"current decompiled Forest contract is missing: {fragment}")
+        for fragment in (
+            'PveExfilMarkerName = "PVE_ExfilZone_00"',
+            "PveExfilX = 0f",
+            "PveExfilZ = 7f",
+            "PveExfilCenterX = 1.3259258f",
+            "PveExfilSizeX = 25.236944f",
+            "HeightAtExterior(PveExfilX, PveExfilZ) + 0.03f",
+        ):
+            if fragment not in builder:
+                errors.append(f"current Forest extraction authoring contract is missing: {fragment}")
+        for fragment in (
+            "version: 0.4.19",
+            "bytes: 298496",
+            "SHA-256: 85FC1478A8E04FDA37CB2CBAD08D26231F3C4ECABD6A5F19899484948A763E74",
+            "decompiler: ILSpy command-line tool 10.1.1.8388",
+            "output: decompiled/release-0.4.19",
+        ):
+            if fragment not in decompiled_readme:
+                errors.append(f"decompiled Forest release identity is missing: {fragment}")
+
+        if manifest.get("version") != "0.3.21":
+            errors.append("current Forest package version is not 0.3.21")
+        expected_files = {
+            "content/operator_ukrainian_forest": (
+                630326573,
+                "b58bf6c4e4bc7ddf4ad753f7496e3ca9a116c2aeb685428faeb8a83cc0c465a1",
+            ),
+            "content/operator_ukrainian_forest_scene": (
+                17613729,
+                "0e67bee91488c9f66f28454d15a177d0eda2debf6a7944c625932b334f1712a8",
+            ),
+        }
+        actual_files = {
+            entry.get("path"): (entry.get("bytes"), entry.get("sha256"))
+            for entry in manifest.get("files", [])
+        }
+        for path, identity in expected_files.items():
+            if actual_files.get(path) != identity:
+                errors.append(f"current Forest bundle identity is wrong: {path}")
 
     for path in files:
         relative = path.relative_to(ROOT)

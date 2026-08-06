@@ -14,9 +14,9 @@ player, PVE, PVP, failure, restart, and teardown owner.
 | --- | --- |
 | OPERATOR Unity version | `6000.3.8f1` |
 | Build target | `StandaloneWindows64` |
-| Forest companion | `0.4.17` |
-| Modded Operations | `0.3.20` |
-| Operator Mod API Core | `0.2.0-alpha.2` |
+| Forest companion | `0.4.19` |
+| Modded Operations | `0.3.22` |
+| Operator Mod API Core | `0.2.0-alpha.3` |
 | Dependency bundle | `operator_ukrainian_forest` |
 | Scene bundle | `operator_ukrainian_forest_scene` |
 | Scene path | `Assets/Maps/UkrainianForest/Scenes/UkrainianForest.unity` |

@@ -768,8 +768,8 @@ def main() -> int:
         errors.append("build notes do not declare the complete pine forensic records and active runtime reconstruction contract")
     if "receives a 0.25m additional embed proven necessary by the player camera" not in build_notes_text:
         errors.append("build notes do not declare the oak-only 0.25m player-camera grounding correction")
-    if "pveEnemy=32; pveHvt=4; Team 1 owns the normal PVE-player side at z<=15; Team 2 owns the PVE-enemy side at z>=80; every PVE marker is authored inside the 70m x 140m bullet-blocking playable wall with 2m clearance" not in build_notes_text:
-        errors.append("build notes do not declare the PVE marker playable-wall containment contract")
+    if "pveEnemy=32; pveHvt=4; pveExfil=1; Team 1 owns the normal PVE-player side at z<=15; Team 2 owns the PVE-enemy side at z>=80; every PVE spawn marker is authored inside the 70m x 140m bullet-blocking playable wall with 2m clearance; the Team 1/PVE insertion area is also the locked StandardPVE extraction area and uses the current-build level16 BoxCollider contract with a 15-second native timer" not in build_notes_text:
+        errors.append("build notes do not declare the PVE spawn/exfil playable-wall and native-timer contract")
     if "nativeGroundCover=3600 complete native Grass 3 clumps; deterministic clustered grass/dirt/rock density; 0.36-0.62 source scale; spatialBatches=72 6x12 material-preserving culling cells" not in build_notes_text:
         errors.append("build notes do not declare the denser clustered native ground-cover contract")
     if "nativeRocks=20 complete small Beach Boulder wdpmegm LOD0 instances; open granite mesh excluded" not in build_notes_text:

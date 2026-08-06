@@ -1,5 +1,33 @@
 # Changelog
 
+## Map package 0.3.21 and companion 0.4.19
+
+- Move `PVE_ExfilZone_00` to the northern Team 1/PVE insertion area. Its root
+  is `(0, HeightAtExterior(0,7)+0.03, 7)` and the emitted scene position is
+  `(0.000,0.112,7.000)`.
+- Preserve the exact current-build `level16` trigger center
+  `(1.3259258,2.066852,1.6703243)` and size
+  `(25.236944,7.376298,15.531027)`. The trigger covers the primary `z=7` and
+  backup `z=12` player insertion groups and remains inside the playable wall.
+- Keep the extraction marker inactive and data-only in the scene bundle. The
+  required Modded Operations `0.3.22` framework creates the shipped
+  `RaidManager`, `ExfilZone`, native 15-second timer, success flow, and exact
+  current-build ATAK marker.
+- Use `HeightAtExterior` for the extraction, all 32 ordinary enemy markers,
+  and all four HVT markers so every marker matches the reconstructed live
+  TerrainData and TerrainCollider surface.
+- Inset the runtime recast graph to `66 m` by `136 m`. This keeps nearest-node
+  snapping inside the existing two-meter playable-wall clearance.
+- Verify all 36 enemy/HVT markers as grounded, contained, and walkable. Verify
+  the complete extraction BoxCollider as contained.
+- Record dependency bundle `630326573` bytes / SHA-256
+  `b58bf6c4e4bc7ddf4ad753f7496e3ca9a116c2aeb685428faeb8a83cc0c465a1`.
+- Record scene bundle `17613729` bytes / SHA-256
+  `0e67bee91488c9f66f28454d15a177d0eda2debf6a7944c625932b334f1712a8`.
+- Accept the release-version native lifecycle through all enemies dead,
+  extraction unlock, ATAK activation, physical occupancy, Mission Successful,
+  and direct player confirmation of the insertion-area exfil.
+
 ## Map package 0.3.19 and companion 0.4.17
 
 - Upgrade the manifest to schema version 2 and require Modded Operations

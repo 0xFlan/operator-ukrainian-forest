@@ -30,12 +30,12 @@ using RVOSimulator = Pathfinding.RVO.RVOSimulator;
 namespace OperatorUkrainianForest;
 
 [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
-[BepInDependency("operator.modded-operations", "0.3.20")]
+[BepInDependency("operator.modded-operations", "0.3.22")]
 public sealed class OperatorUkrainianForestPlugin : BasePlugin
 {
     public const string PluginGuid = "operator.ukrainianforest";
     public const string PluginName = "Operator Ukrainian Forest";
-    public const string PluginVersion = "0.4.17";
+    public const string PluginVersion = "0.4.19";
 
     private const int PvpTemplateSceneIndex = 30;
     private const int PveTemplateSceneIndex = 14;
@@ -1214,8 +1214,12 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
 
             const float nodeSize = 1f;
             var size = terrainData.size;
-            var width = Mathf.CeilToInt(ForestPlayableBoundaryWidth / nodeSize);
-            var depth = Mathf.CeilToInt(ForestPlayableBoundaryLength / nodeSize);
+            var navigationWidth = ForestPlayableBoundaryWidth -
+                ForestPveMarkerBoundaryClearance * 2f;
+            var navigationLength = ForestPlayableBoundaryLength -
+                ForestPveMarkerBoundaryClearance * 2f;
+            var width = Mathf.CeilToInt(navigationWidth / nodeSize);
+            var depth = Mathf.CeilToInt(navigationLength / nodeSize);
             var nativeGraph = astar.data.AddGraph(Il2CppType.Of<GridGraph>());
             var graph = nativeGraph == null ? null : nativeGraph.TryCast<GridGraph>();
             if (graph == null)
@@ -9603,7 +9607,7 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
             var modeType = AccessTools.TypeByName("OperationsManager+GameMode");
             object pveMode = null;
             if (modeType != null && modeType.IsEnum)
-                pveMode = Enum.Parse(modeType, "PVE_HVTKILL", ignoreCase: true);
+                pveMode = Enum.Parse(modeType, "StandardPVE", ignoreCase: true);
             if (pveMode != null)
             {
                 TryWriteReflectedMember(operationsType, singleton, "CurrentGameMode", pveMode);
@@ -9612,7 +9616,7 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
             TryWriteReflectedMember(operationsType, singleton, "IsPVP", false);
             TryWriteReflectedMember(operationsType, singleton, "HVTSpawnIsRandom", true);
             AccessTools.Method(operationsType, "AssignTeamsPVE", Type.EmptyTypes)?.Invoke(singleton, null);
-            log?.LogInfo("Native forest PvE set OperationsManager to PVE_HVTKILL and assigned all joined operators to the PvE team.");
+            log?.LogInfo("Native forest PvE set OperationsManager to StandardPVE and assigned all joined operators to the PvE team.");
         }
         catch (Exception ex)
         {
@@ -10808,7 +10812,7 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
                            AccessTools.TypeByName("OperationsManager/GameMode");
             if (modeType == null)
                 throw new TypeLoadException("OperationsManager.GameMode");
-            var modeName = moddedOperationPve ? "PVE_HVTKILL" : "StandardPVP";
+            var modeName = moddedOperationPve ? "StandardPVE" : "StandardPVP";
             var modeValue = Enum.Parse(modeType, modeName, ignoreCase: true);
             var hostSceneName = GetModdedForestHostSceneName(moddedOperationPve);
             PrepareNativeModdedOperationLaunch(operationsType, singleton, modeValue, hostSceneName);

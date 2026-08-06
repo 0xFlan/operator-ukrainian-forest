@@ -18,14 +18,14 @@ Core validates package closure
 The framework retains both bundles for the operation generation. It remains
 the only unload owner. Modded Operations exposes
 `LoadVerifiedMapDependencyAsset<T>` for bounded package assets, but Forest
-`0.4.17` does not use that API in its active pine material path. Live `0.4.12`
+`0.4.19` does not use that API in its active pine material path. Live `0.4.12`
 testing returned no raw pine assets at that call site. The companion never
 loads or unloads a second dependency bundle.
 
-For package `0.3.19`, the dependency bundle is exactly `630271199` bytes and
-the scene bundle is exactly `17598605` bytes. In the exact combined-package
-run, their loads took `24.449 s` and `0.833 s`; verified registration took
-`25.347 s` total. The Confirm route joined existing selected-map prefetch and
+For package `0.3.21`, the dependency bundle is exactly `630326573` bytes and
+the scene bundle is exactly `17613729` bytes. In the accepted combined-package
+run, their loads took `23.270 s` and `0.807 s`; verified registration took
+`24.148 s` total. The Confirm route joined existing selected-map prefetch and
 waited `23.442 s` for the remaining work. Do not compare this cold, verified
 647869804-byte load directly with a shipped scene whose dependencies are
 already resident.

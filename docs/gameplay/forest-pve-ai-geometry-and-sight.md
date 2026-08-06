@@ -3,7 +3,7 @@
 ## Purpose and evidence status
 
 This page records the exact Ukrainian Forest PVE AI contract in map package
-`0.3.19`, Forest companion `0.4.17`, Modded Operations `0.3.20`, and Operator
+`0.3.21`, Forest companion `0.4.19`, Modded Operations `0.3.22`, and Operator
 Mod API `0.2.0-alpha.3`. The implementation and static evidence are
 `SUPPORTED` for the current accepted build. One fresh process completed an
 initial operation and the shipped Restart Operation route. Both runs reached
@@ -202,8 +202,8 @@ Operator Mod API, Modded Operations DLL, and Forest companion DLL.
 
 | Bundle | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `operator_ukrainian_forest` | `630271199` | `09679986bec2abd40a4fe45d2d4559e645a9c30183d6d2926d0709af18475138` |
-| `operator_ukrainian_forest_scene` | `17598605` | `eda200913a03f478c08d70c75d0cadd91d30bfac30d37525ca8e1f5efc40a6fe` |
+| `operator_ukrainian_forest` | `630326573` | `b58bf6c4e4bc7ddf4ad753f7496e3ca9a116c2aeb685428faeb8a83cc0c465a1` |
+| `operator_ukrainian_forest_scene` | `17613729` | `0e67bee91488c9f66f28454d15a177d0eda2debf6a7944c625932b334f1712a8` |
 
 Principal source locations are:
 

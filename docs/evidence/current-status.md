@@ -5,9 +5,9 @@
 The current pair is:
 
 ```text
-Forest companion=0.4.17
-map manifest=0.3.19
-required Modded Operations=0.3.20
+Forest companion=0.4.19
+map manifest=0.3.21
+required Modded Operations=0.3.22
 required Operator Mod API=0.2.0-alpha.3
 Unity authoring version=6000.3.8f1
 ```
@@ -17,16 +17,15 @@ The exact release artifacts are:
 ```text
 OperatorUkrainianForest.dll
 bytes=298496
-sha256=16145AC7EF251A40CA6DFEFB13AC2DD5C2E2724FB8D156BE090EE96A3C7C4130
-
-OperatorUkrainianForestStandalone_v0.4.17.zip
-bytes=654835155
-sha256=BA7B637F423FBEA21F1FBECBF520CE09E6C3AAB56B928C00E1D425576DD6F595
-
-OperatorUkrainianForestComplete_v0.4.18.zip
-bytes=655785073
-sha256=BAB108D172B647D7CF2B79F8A4E6851064A1601A135C1275909928B852A7EEFE
+sha256=85FC1478A8E04FDA37CB2CBAD08D26231F3C4ECABD6A5F19899484948A763E74
 ```
+
+`OperatorUkrainianForestStandalone_v0.4.19.zip` is `654906634` bytes with
+SHA-256
+`818F2B8E6A3340E2428E5E85D9EB856520E748C4ED9C2B2CDA172BDC905A6508`.
+`OperatorUkrainianForestComplete_v0.4.20.zip` is `655898350` bytes with
+SHA-256
+`B6FA4F79D1D6CFFAD6E279CAF186019B4DCBA86A043B57D15CDDE477BE1FA8A2`.
 
 Both ZIPs passed complete 7-Zip integrity tests. Every internal checksum entry
 matches its staged file. The Forest-only archive contains exactly one DLL:
@@ -40,14 +39,14 @@ the staged files:
 
 | Package-relative file | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `content/operator_ukrainian_forest` | `630271199` | `09679986bec2abd40a4fe45d2d4559e645a9c30183d6d2926d0709af18475138` |
-| `content/operator_ukrainian_forest_scene` | `17598605` | `eda200913a03f478c08d70c75d0cadd91d30bfac30d37525ca8e1f5efc40a6fe` |
+| `content/operator_ukrainian_forest` | `630326573` | `b58bf6c4e4bc7ddf4ad753f7496e3ca9a116c2aeb685428faeb8a83cc0c465a1` |
+| `content/operator_ukrainian_forest_scene` | `17613729` | `0e67bee91488c9f66f28454d15a177d0eda2debf6a7944c625932b334f1712a8` |
 | `lighting/AgX_Powerful_RGBAHalf_32.bytes` | `262144` | `71352890a0560d680be154567e5e01cbd9b41fa0eb5997029ec7cedb3a42795f` |
 | `media/ukraine_forest_preview.jpg` | `6385660` | `9d18a3abfa93b8b0f17a721f20731930a618b971f0b1cbd3fb97da3305ff4255` |
 
-The two bundles total `647869804` bytes. In the exact combined-package run,
-the dependency bundle took `24.449 s`, the scene bundle took `0.833 s`, and
-verified registration took `25.347 s` total. Confirm waited `23.442 s` for
+The two bundles total `647940302` bytes. In the exact combined-package run,
+the dependency bundle took `23.270 s`, the scene bundle took `0.807 s`, and
+verified registration took `24.148 s` total. Confirm waited `22.119 s` for
 the remaining selected-map work. This is expected verified content I/O.
 Modded Operations prefetches only the selected map and enters the shipped
 loading canvas before the additive scene can expose its portable proxy.
@@ -59,7 +58,7 @@ The accepted world contract is:
 
 ```text
 valid=True
-transforms=7079
+transforms=7080
 renderers=5533
 activeRenderers=1931
 portableOrErrorShaderRenderers=0
@@ -72,6 +71,9 @@ legacyBarePines=0
 astarGraphs=1
 pveMarkersOnGraph=36/36
 ```
+
+The current graph is `66 m` by `136 m`, inset two meters from the complete
+playable wall so nearest-node snapping cannot cross the wall.
 
 The exact combined release package logged
 `LoadingScreen.activeSelf=True` and `activeInHierarchy=True` before Forest
@@ -93,7 +95,7 @@ transform is not a valid movement metric.
 
 ## Forest-only PVE profile and foliage sight
 
-Manifest `0.3.19` declares `dense-forest-balanced-v1` only for the PVE
+Manifest `0.3.21` declares `dense-forest-balanced-v1` only for the PVE
 operation:
 
 ```text
@@ -112,8 +114,9 @@ The other 91 bushes are Junipers. Their native prefab has no blocker child, so
 the companion creates no synthetic blocker. All sight colliders remain
 triggers and do not become movement or bullet walls.
 
-One fresh process completed a first launch and a shipped same-process restart.
-Both 120-second windows passed the runtime verifier:
+The Forest `0.4.17` and Modded Operations `0.3.20` movement baseline completed
+a first launch and shipped same-process restart. Both 120-second windows
+passed the runtime verifier:
 
 | Run | Native bots | Native delay | Moved at least 1 m | Moved at least 5 m toward insertion | Mean displacement | Maximum displacement | Vegetation evidence |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
@@ -146,6 +149,13 @@ The pinned local build accepts:
 - alive same-process restart without the `MAP LOADED !BUG!` loop; and
 - KIA restart through the shipped Mission Failed UI, with one owned player and
   14 of 14 AI grounded within `0.03 m` of Terrain.
+- one locked extraction marker at the northern insertion root
+  `(0.000,0.112,7.000)`;
+- native all-enemies-dead extraction unlock;
+- exact current-build ATAK exfil-marker activation;
+- physical 15-second extraction and the shipped Mission Successful After
+  Action Report; and
+- direct player acceptance of the insertion-area extraction placement.
 
 ## Rejected historical results
 
@@ -156,6 +166,5 @@ day donor. These versions are archived evidence, not current instructions.
 
 ## Open acceptance gates
 
-- Reciprocal PVE firearm damage after the current package build.
 - Host and remote-client PVP team-side, freeze, death, respawn, score, round,
   restart, and return lifecycle.

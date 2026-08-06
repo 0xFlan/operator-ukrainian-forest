@@ -17,12 +17,18 @@ The manifest declares `minEnemies=10` and `maxEnemies=15`. Modded Operations
 selects the inclusive host count. It filters installed armed AI prefabs and
 calls the shipped raid spawn method.
 
-Manifest `0.3.19` also declares the fixed, PVE-only
+Manifest `0.3.21` also declares the fixed, PVE-only
 `dense-forest-balanced-v1` profile. It uses 45 m detection, 90-degree FOV,
 native-prefab maximum effective range, 38 m native wander, communications,
 and no counter-suppression. See
 [Forest PVE AI geometry, sight, and search profile](forest-pve-ai-geometry-and-sight.md)
 for the measured marker distances, exact native writes, and live test matrix.
+
+The map has one inactive `PVE_ExfilZone_00` marker at local
+`(0.000,0.112,7.000)`. Its trigger covers both northern player insertion
+groups. It stays locked until the shipped raid observes no live AI. The player
+then returns to the same area for the native 15-second extraction. Read
+[PVE completion, exfil, and ATAK](pve-completion-exfil-and-atak.md).
 
 ## PVP
 
@@ -39,14 +45,15 @@ The companion creates one grid graph:
 
 ```text
 name: MOD_UkrainianForest_RuntimeNavigation
-dimensions: 70 x 140 nodes
+dimensions: 66 x 136 nodes
 node size: 1.00 m
 center: (0,-2,48)
 ```
 
-The graph covers the playable wall, not the complete 94 by 168 m visual
-terrain. Graph coverage outside bullet walls would permit actors that cannot
-shoot each other.
+The graph is inset two meters from the complete playable wall. It does not
+cover the 94 by 168 m visual terrain. The inset prevents nearest-node snapping
+from moving an enemy beyond the wall clearance. Graph coverage outside bullet
+walls would permit actors that cannot shoot each other.
 
 The graph must exist and be scanned before native population release.
 `RaidManager.GetValidSpawnPoint` at RVA `0x009DAC00` reads a candidate marker

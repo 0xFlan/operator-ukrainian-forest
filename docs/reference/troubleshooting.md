@@ -21,8 +21,8 @@ and shared Terrain/TerrainCollider data. Require
 `portableOrErrorShaderRenderers=0` in the Forest world contract. Do not repair
 a persistent TerrainData failure by extending the loading screen.
 
-The exact combined-package cold run took `24.449 s` for the 630271199-byte
-dependency bundle and `0.833 s` for the scene bundle. A long verified read is
+The accepted package `0.3.21` cold run took `23.270 s` for the 630326573-byte
+dependency bundle and `0.807 s` for the scene bundle. A long verified read is
 not by itself proof of a brown-world failure.
 
 ## Player below terrain on repeat launch

@@ -85,6 +85,23 @@ public static class BuildHillyUkrainianForestBundle
     // adapter.  A navigation graph covering scenery beyond this wall is not a
     // valid substitute for this containment contract.
     private const float PveMarkerBoundaryClearance = 2f;
+    // The map owns only the physical extraction placement. Modded Operations
+    // turns this inactive contract marker into the shipped ExfilZone on its
+    // network-owned StandardPVE bootstrap. The collider values are copied
+    // exactly from the current-build level16 RaidManager exfil prefab.
+    private const string PveExfilMarkerName = "PVE_ExfilZone_00";
+    private const float PveExfilX = 0f;
+    // The extraction trigger covers the same northern Team 1/PVE insertion
+    // area authored by Team1 at z=7 and Team1_Backup at z=12. It stays locked
+    // until the shipped RaidManager observes GameManager.allAI.Count == 0.
+    private const float PveExfilZ = 7f;
+    private const float PveExfilCenterX = 1.3259258f;
+    private const float PveExfilCenterY = 2.066852f;
+    private const float PveExfilCenterZ = 1.6703243f;
+    private const float PveExfilSizeX = 25.236944f;
+    private const float PveExfilSizeY = 7.376298f;
+    private const float PveExfilSizeZ = 15.531027f;
+    private const float PveExtractionSeconds = 15f;
     // Keep the player-facing wall at the 70m x 140m foothill boundary, but
     // continue the same native TerrainLayers behind it before the distant
     // render-only landscape begins.  That hides the otherwise visible
@@ -1703,7 +1720,7 @@ public static class BuildHillyUkrainianForestBundle
             "nativeTextureAssets=" + texturePaths.Count + Environment.NewLine +
             "dayLighting=exact level11 PVP Woods Warehouse Nice Sun and active Global Volume Profile 1 controls; 30000 lux; 5500K; bloom .03; screen-space lens flare .5; external AgX - Powerful 32x32x32 RGBAHalf LUT from PVP map; night remains a separate audited PVP-map branch" + Environment.NewLine +
             "nativeTextureDetail=4K native ceiling; maximum-quality compression; trilinear filtering; 16x anisotropic filtering" + Environment.NewLine +
-            "spawnMarkers=80; team=20; ffa=24; pveEnemy=32; pveHvt=4; Team 1 owns the normal PVE-player side at z<=15; Team 2 owns the PVE-enemy side at z>=80; every PVE marker is authored inside the 70m x 140m bullet-blocking playable wall with 2m clearance" + Environment.NewLine +
+            "spawnMarkers=81; team=20; ffa=24; pveEnemy=32; pveHvt=4; pveExfil=1; Team 1 owns the normal PVE-player side at z<=15; Team 2 owns the PVE-enemy side at z>=80; every PVE spawn marker is authored inside the 70m x 140m bullet-blocking playable wall with 2m clearance; the Team 1/PVE insertion area is also the locked StandardPVE extraction area and uses the current-build level16 BoxCollider contract with a 15-second native timer" + Environment.NewLine +
             "unity=6000.3.8f1" + Environment.NewLine +
             "assetSource=selected local OPERATOR assets; complete prefabs and textures packaged for reliable private local testing" + Environment.NewLine);
         AssetDatabase.Refresh();
@@ -1737,6 +1754,7 @@ public static class BuildHillyUkrainianForestBundle
         AddInactiveContractMarker(metadata.transform, "SPAWN_SET_forest-pvp");
         AddInactiveContractMarker(metadata.transform, "SPAWN_SET_forest-pve");
         AddInactiveContractMarker(metadata.transform, "PVE_ENEMY_RANGE_10_15");
+        AddInactiveContractMarker(metadata.transform, "PVE_STANDARD_EXTRACTION_15_SECONDS");
 
         var environment = new GameObject("MOD_UkrainianForest_OutdoorEnvironment");
         SceneManager.MoveGameObjectToScene(environment, scene);
@@ -1793,6 +1811,7 @@ public static class BuildHillyUkrainianForestBundle
 
         RemoveImmediateChildrenWithPrefix(mapRoot, "PVE_EnemySpawn_");
         RemoveImmediateChildrenWithPrefix(mapRoot, "PVE_HVTSpawn_");
+        RemoveImmediateChildrenWithPrefix(mapRoot, "PVE_ExfilZone_");
         var standardPockets = new[]
         {
             new Vector2(-24f, 94f), new Vector2(-11f, 107f),
@@ -1814,6 +1833,26 @@ public static class BuildHillyUkrainianForestBundle
             hvtPockets,
             4,
             0x4A17BEEF);
+
+        var exfil = new GameObject(PveExfilMarkerName);
+        exfil.layer = 1;
+        exfil.transform.SetParent(mapRoot, false);
+        exfil.transform.localPosition = new Vector3(
+            PveExfilX,
+            HeightAtExterior(PveExfilX, PveExfilZ) + 0.03f,
+            PveExfilZ);
+        exfil.transform.localRotation = Quaternion.identity;
+        var trigger = exfil.AddComponent<BoxCollider>();
+        trigger.isTrigger = true;
+        trigger.center = new Vector3(
+            PveExfilCenterX,
+            PveExfilCenterY,
+            PveExfilCenterZ);
+        trigger.size = new Vector3(
+            PveExfilSizeX,
+            PveExfilSizeY,
+            PveExfilSizeZ);
+        exfil.SetActive(false);
     }
 
     private static void AddStandalonePveMarkerSet(
@@ -1842,7 +1881,7 @@ public static class BuildHillyUkrainianForestBundle
             marker.transform.SetParent(mapRoot, false);
             marker.transform.localPosition = new Vector3(
                 x,
-                HeightAt(x, z) + 0.03f,
+                HeightAtExterior(x, z) + 0.03f,
                 z);
             marker.transform.localRotation = Quaternion.Euler(
                 0f,
@@ -1971,6 +2010,69 @@ public static class BuildHillyUkrainianForestBundle
                 .Count(child => child.name.StartsWith("PVE_HVTSpawn_", StringComparison.Ordinal));
             if (pveEnemyMarkers != 32 || pveHvtMarkers != 4)
                 throw new InvalidOperationException("Standalone Forest scene lost its authored PVE spawn markers.");
+            var pveExfilMarkers = mapRoot.transform.Cast<Transform>()
+                .Where(child => child.name.StartsWith("PVE_ExfilZone_", StringComparison.Ordinal))
+                .ToArray();
+            if (pveExfilMarkers.Length != 1 ||
+                !string.Equals(
+                    pveExfilMarkers[0].name,
+                    PveExfilMarkerName,
+                    StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    "Standalone Forest scene requires exactly one " +
+                    PveExfilMarkerName + " marker.");
+            }
+            Transform pveExfilMarker = pveExfilMarkers[0];
+            BoxCollider pveExfilTrigger = pveExfilMarker.GetComponent<BoxCollider>();
+            Vector3 expectedExfilCenter = new Vector3(
+                PveExfilCenterX,
+                PveExfilCenterY,
+                PveExfilCenterZ);
+            Vector3 expectedExfilSize = new Vector3(
+                PveExfilSizeX,
+                PveExfilSizeY,
+                PveExfilSizeZ);
+            if (pveExfilTrigger == null || !pveExfilTrigger.isTrigger ||
+                pveExfilMarker.gameObject.layer != 1 ||
+                Vector3.Distance(pveExfilTrigger.center, expectedExfilCenter) > 0.0001f ||
+                Vector3.Distance(pveExfilTrigger.size, expectedExfilSize) > 0.0001f)
+            {
+                throw new InvalidOperationException(
+                    "Standalone Forest PVE extraction lost the current-build " +
+                    "level16 trigger contract.");
+            }
+            Vector3 exfilLocal = pveExfilMarker.localPosition;
+            float expectedExfilSurfaceY =
+                HeightAtExterior(PveExfilX, PveExfilZ) + 0.03f;
+            if (Mathf.Abs(exfilLocal.x - PveExfilX) > 0.0001f ||
+                Mathf.Abs(exfilLocal.y - expectedExfilSurfaceY) > 0.01f ||
+                Mathf.Abs(exfilLocal.z - PveExfilZ) > 0.0001f)
+            {
+                throw new InvalidOperationException(
+                    "Standalone Forest PVE extraction root is not grounded on " +
+                    "the authored exterior TerrainData surface: actual=" +
+                    exfilLocal.ToString("F6") + ", expectedY=" +
+                    expectedExfilSurfaceY.ToString("F6", CultureInfo.InvariantCulture) + ".");
+            }
+            float exfilMinX = exfilLocal.x + pveExfilTrigger.center.x -
+                pveExfilTrigger.size.x * 0.5f;
+            float exfilMaxX = exfilLocal.x + pveExfilTrigger.center.x +
+                pveExfilTrigger.size.x * 0.5f;
+            float exfilMinZ = exfilLocal.z + pveExfilTrigger.center.z -
+                pveExfilTrigger.size.z * 0.5f;
+            float exfilMaxZ = exfilLocal.z + pveExfilTrigger.center.z +
+                pveExfilTrigger.size.z * 0.5f;
+            if (exfilMinX < TraversableTerrainMinX ||
+                exfilMaxX > TraversableTerrainMaxX ||
+                exfilMinZ < TraversableTerrainMinZ ||
+                exfilMaxZ > TraversableTerrainMaxZ)
+            {
+                throw new InvalidOperationException(
+                    "Standalone Forest PVE extraction trigger extends outside " +
+                    "the bullet-blocking playable wall: x=" + exfilMinX + ".." +
+                    exfilMaxX + ", z=" + exfilMinZ + ".." + exfilMaxZ + ".");
+            }
             var teamOneMarkers = mapRoot.transform.Cast<Transform>()
                 .Where(child => child.name.StartsWith("Team1_Spawn_", StringComparison.Ordinal) ||
                                 child.name.StartsWith("Team1_Backup_Spawn_", StringComparison.Ordinal))
@@ -2014,7 +2116,8 @@ public static class BuildHillyUkrainianForestBundle
             if (metadata.transform.Find("SCENE_CONTRACT_STANDALONE_V1") == null ||
                 metadata.transform.Find("SPAWN_SET_forest-pvp") == null ||
                 metadata.transform.Find("SPAWN_SET_forest-pve") == null ||
-                metadata.transform.Find("PVE_ENEMY_RANGE_10_15") == null)
+                metadata.transform.Find("PVE_ENEMY_RANGE_10_15") == null ||
+                metadata.transform.Find("PVE_STANDARD_EXTRACTION_15_SECONDS") == null)
                 throw new InvalidOperationException("Standalone Forest scene lost package/spawn-set metadata.");
 
             File.WriteAllText(
@@ -2038,6 +2141,12 @@ public static class BuildHillyUkrainianForestBundle
                     "; pveEnemySideZMinimum=" + PveEnemySideMinimumZ.ToString("F1", CultureInfo.InvariantCulture) + Environment.NewLine +
                 "pveEnemyMarkers=" + pveEnemyMarkers + Environment.NewLine +
                 "pveHvtMarkers=" + pveHvtMarkers + Environment.NewLine +
+                "pveExfilMarker=" + pveExfilMarker.name +
+                    "; position=" + exfilLocal.ToString("F3") +
+                    "; triggerCenter=" + pveExfilTrigger.center.ToString("F6") +
+                    "; triggerSize=" + pveExfilTrigger.size.ToString("F6") +
+                    "; timerSeconds=" + PveExtractionSeconds.ToString("F1", CultureInfo.InvariantCulture) +
+                    "; source=installed-level16" + Environment.NewLine +
                 "standalone=true" + Environment.NewLine);
         }
         finally
