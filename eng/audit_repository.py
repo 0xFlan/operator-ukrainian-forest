@@ -115,6 +115,7 @@ def main() -> int:
 
         for fragment in (
             'public const string PluginVersion = "0.4.23";',
+            '[BepInDependency("operator.modded-operations", "0.3.33")]',
             "ConfigureForestVegetationVisionBlockers(mapRoot.transform)",
             "graph.SetDimensions(width, depth, nodeSize);",
             "ForestEnemyMarkerCount = 240",
@@ -168,15 +169,15 @@ def main() -> int:
             if fragment not in decompiled_readme:
                 errors.append(f"decompiled Forest release identity is missing: {fragment}")
 
-        if manifest.get("version") != "0.3.25":
-            errors.append("current Forest package version is not 0.3.25")
+        if manifest.get("version") != "0.3.26":
+            errors.append("current Forest package version is not 0.3.26")
         companion = manifest.get("maps", [{}])[0].get("runtimeCompanion", {})
         expected_companion = {
             "pluginGuid": "operator.ukrainianforest",
             "pluginVersion": "0.4.23",
-            "sha256": "26c2f8e68036d5fbb3446b5b370dea8744fb11a18466b7b47d288bba8f9b413c",
-            "melonLoaderSha256": "8ae6bcd8d2e9359d1c628b01589f54c93c9a05e49063847f2f6a04db06ecc559",
-            "runtimeContentId": "b64b1af1463bf295f9bb7826a76922760adf976ae261f8c72b9750b2e725747a",
+            "sha256": "4bf99e412bcc2650846c21038abd53a0339dbb898f7c1cbcfdefd48570b3e585",
+            "melonLoaderSha256": "60fb13f69d232aacd7008a3602cf07e5f9310a3a90687cc0de898e1a4009cc61",
+            "runtimeContentId": "21ed37c821547d245c96c1095cd8215ac01d28336862410c8a2b0ffd6997794d",
             "readyMarkerName": "MODDED_OPERATIONS_RUNTIME_CONTRACT_READY",
             "failureMarkerName": "MODDED_OPERATIONS_RUNTIME_CONTRACT_FAILED",
         }
