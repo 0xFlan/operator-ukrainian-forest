@@ -14,27 +14,49 @@ using Il2CppInterop.Runtime;
 using Il2CppInterop.Runtime.Injection;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using OperatorGroceryStore;
+using OperatorModAPI;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.HighDefinition;
 using UnityEngine.SceneManagement;
 using UnityEngine.Events;
 using UnityEngine.UI;
+#if MELONLOADER
+using Il2Cpp;
+using Il2CppTMPro;
+using GridGraph = Il2CppPathfinding.GridGraph;
+using NavGraph = Il2CppPathfinding.NavGraph;
+using NNConstraint = Il2CppPathfinding.NNConstraint;
+using NumNeighbours = Il2CppPathfinding.NumNeighbours;
+using RVOSimulator = Il2CppPathfinding.RVO.RVOSimulator;
+#else
 using TMPro;
 using GridGraph = Pathfinding.GridGraph;
 using NavGraph = Pathfinding.NavGraph;
 using NNConstraint = Pathfinding.NNConstraint;
 using NumNeighbours = Pathfinding.NumNeighbours;
+using RVOSimulator = Pathfinding.RVO.RVOSimulator;
+#endif
 
 namespace OperatorUkrainianForest;
 
 [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
-[BepInDependency("operator.modded-operations")]
+[BepInDependency("operator.modded-operations", "0.3.33")]
+[BepInDependency("operator.modapi", "0.2.0-alpha.7")]
 public sealed class OperatorUkrainianForestPlugin : BasePlugin
 {
     public const string PluginGuid = "operator.ukrainianforest";
     public const string PluginName = "Operator Ukrainian Forest";
-    public const string PluginVersion = "0.4.15";
+    public const string PluginVersion = "0.4.23";
+    private const string RuntimeReadyMarkerName =
+        "MODDED_OPERATIONS_RUNTIME_CONTRACT_READY";
+    private const string RuntimeFailureMarkerName =
+        "MODDED_OPERATIONS_RUNTIME_CONTRACT_FAILED";
+    private const string RetiredRuntimeMarkerPrefix =
+        "MOD_UKRAINIAN_FOREST_RETIRED_RUNTIME_CONTRACT_MARKER_";
+    private const string StandaloneNavigationGraphName =
+        "MOD_UkrainianForest_RuntimeNavigation";
+    private const int StandaloneNavigationReleaseAuditFrames = 120;
 
     private const int PvpTemplateSceneIndex = 30;
     private const int PveTemplateSceneIndex = 14;
@@ -119,9 +141,23 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
     private const float ForestPlayableMinimumZ = -22f;
     private const float ForestPlayableMaximumZ = 118f;
     private const float ForestPlayableBoundaryWidth = ForestPlayableMaximumX - ForestPlayableMinimumX;
+    // The deterministic bush cycle is Barberry 2, Barberry 3, Juniper. Only
+    // the two original OPERATOR Barberry prefabs contain the dormant child
+    // named "AI Collider" on AI_VisionBlock. The Juniper prefab has no such
+    // native contract and must not receive a generated substitute.
+    private const int ForestPlayableBarberrySightBlockers = 79;
+    private const int ForestPerimeterBarberrySightBlockers = 104;
+    private const int ForestExpectedVegetationSightBlockers =
+        ForestPlayableBarberrySightBlockers + ForestPerimeterBarberrySightBlockers;
     private const float ForestPlayableBoundaryLength = ForestPlayableMaximumZ - ForestPlayableMinimumZ;
     private const float ForestPveMarkerBoundaryClearance = 2f;
-    private const int ForestEnemyMarkerCount = 32;
+    private const int ForestEnemyMarkerCount = 240;
+    // Native RaidManager.CanSpawn uses a one-metre radius. Requiring two
+    // metres after A* snapping prevents distinct authored candidates from
+    // collapsing into an overlapping spawn pair.
+    private const float ForestEnemyMarkerMinimumPlanarSeparation = 2f;
+    private const float ForestPveMarkerMaximumSnapDistance = 16f;
+    private const float ForestPveMarkerAlternativeProbeStep = 1f;
     private const int ForestHvtMarkerCount = 4;
     private const float ForestTerrainBaseY = -2f;
     private const float ForestTerrainHeightRange = 32f;
@@ -250,6 +286,7 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
 
     private ManualLogSource log;
     private GameObject mapRoot;
+    private GameObject ownedLegacyMapRoot;
     private AssetBundle bundle;
     // Modded Operations owns the standalone dependency-bundle lifetime. The
     // Forest companion borrows raw material TextAssets through its verified
@@ -289,6 +326,11 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
     private string operationPrefetchLastSceneName;
     private bool mapLoadInProgress;
     private GameObject updateDriverObject;
+    private ForestUpdateDriver updateDriver;
+    private Action ownedDriverTick;
+    private bool sceneLoadedCallbackSubscribed;
+    private bool sceneUnloadedCallbackSubscribed;
+    private bool stopping = true;
     private bool driverTickObserved;
     // The game can invoke more than one of the patched owners in a single
     // Unity frame (and HDRP can also issue a frame-render callback).  Keep
@@ -305,13 +347,15 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
     // once, then continue to resolve only its live singleton instance.
     private static Type gameManagerInteropType;
     private static bool gameManagerInteropTypeResolved;
-    private Harmony harmony;
+    private HarmonyLib.Harmony harmony;
     private bool forceSceneRequested = false;
     private int forcedSceneIndex = -1;
     private int forcedSceneDelayFrames = -1;
     private bool forcedSceneLoadAttempted;
     private UnityAction<Scene, LoadSceneMode> sceneLoadedCallback;
     private UnityAction<Scene> sceneUnloadedCallback;
+    private readonly List<GameObject> lifecycleOwnedRuntimeMarkers = new();
+    private readonly Dictionary<int, Material> lifecycleOwnedRuntimeMaterials = new();
     private int lastObservedSceneHandle = int.MinValue;
     private string lastObservedSceneName;
     private string lastLoadedSceneSignature;
@@ -397,6 +441,24 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
         public bool Pve;
     }
 
+    private readonly struct StandaloneValidationResult
+    {
+        private StandaloneValidationResult(bool succeeded, string reason)
+        {
+            Succeeded = succeeded;
+            Reason = reason ?? string.Empty;
+        }
+
+        public bool Succeeded { get; }
+        public string Reason { get; }
+
+        public static StandaloneValidationResult Success(string reason) =>
+            new StandaloneValidationResult(true, reason);
+
+        public static StandaloneValidationResult Failure(string reason) =>
+            new StandaloneValidationResult(false, reason);
+    }
+
     private readonly Dictionary<int, ModdedCerberusUiState> moddedUiStates =
         new Dictionary<int, ModdedCerberusUiState>();
     private readonly Dictionary<int, string> moddedUiCandidateDiagnostics =
@@ -471,19 +533,65 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
     private int standaloneTerrainDeadlineFrame = -1;
     private bool standaloneMaterialsApplied;
     private bool standaloneTreeGroundingApplied;
+    private bool standaloneVisionBlockersApplied;
     private NavGraph standaloneNavigationGraph;
+    private AstarPath standaloneNavigationOwner;
+    private int standaloneNavigationOwnerInstanceId;
+    private string standaloneNavigationSemanticName;
+    private int standaloneNavigationGeneration;
+    private int standaloneNavigationGenerationCounter;
+    private int standaloneNavigationRemoveAttemptCount;
+    private int standaloneNavigationReleaseAuditDeadlineFrame = -1;
+    private int standaloneNavigationReleaseAuditNextFrame = -1;
+    private bool standaloneNavigationReleaseAuditExpired;
+    private string standaloneNavigationReleaseAuditReason;
+    private int pendingStandaloneReplacementSceneHandle;
+    private LoadSceneMode pendingStandaloneReplacementMode;
     private GameObject standaloneAstarHost;
+    private bool standaloneAstarHostDestroyRequested;
+    private RVOSimulator standaloneRvoSimulator;
+    private RVOSimulator ownedStandaloneRvoSimulator;
+    private bool standaloneRvoDestroyRequested;
     public override void Load()
     {
+        stopping = true;
+        string requiredLoader =
+#if MELONLOADER
+            "melonloader";
+#else
+            "bepinex";
+#endif
+        if (!string.Equals(OperatorApi.LoaderKind, requiredLoader, StringComparison.Ordinal))
+        {
+            Log.LogError("Ukrainian Forest refused the duplicate or missing loader host; Core owner=" +
+                OperatorApi.LoaderKind + ", required=" + requiredLoader + ".");
+            return;
+        }
+
         log = Log;
+        if (instance != null && !ReferenceEquals(instance, this))
+        {
+            log.LogError("Ukrainian Forest refused to replace a live plugin instance.");
+            return;
+        }
+        if (ForestUpdateDriver.Tick != null)
+        {
+            log.LogError("Ukrainian Forest refused to replace a live update-driver callback.");
+            return;
+        }
         instance = this;
         try
         {
-            ClassInjector.RegisterTypeInIl2Cpp<ForestUpdateDriver>();
-            ForestUpdateDriver.Tick = OnDriverTick;
+            RuntimeTypeRegistrationResult typeRegistration =
+                OperatorApi.RegisterIl2CppType(typeof(ForestUpdateDriver));
+            if (typeRegistration is not RuntimeTypeRegistrationResult.Registered and
+                not RuntimeTypeRegistrationResult.AlreadyRegistered)
+                throw new InvalidOperationException("Forest driver IL2CPP registration failed: " + typeRegistration + ".");
+            ownedDriverTick = OnDriverTick;
+            ForestUpdateDriver.Tick = ownedDriverTick;
             updateDriverObject = new GameObject("MOD_UkrainianForest_PackageRuntime");
             UnityEngine.Object.DontDestroyOnLoad(updateDriverObject);
-            updateDriverObject.AddComponent<ForestUpdateDriver>();
+            updateDriver = updateDriverObject.AddComponent<ForestUpdateDriver>();
         }
         catch (Exception ex)
         {
@@ -492,17 +600,587 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
         sceneLoadedCallback = DelegateSupport.ConvertDelegate<UnityAction<Scene, LoadSceneMode>>(
             new Action<Scene, LoadSceneMode>(OnSceneLoaded));
         SceneManager.sceneLoaded += sceneLoadedCallback;
+        sceneLoadedCallbackSubscribed = true;
         sceneUnloadedCallback = DelegateSupport.ConvertDelegate<UnityAction<Scene>>(
             new Action<Scene>(OnSceneUnloaded));
         SceneManager.sceneUnloaded += sceneUnloadedCallback;
+        sceneUnloadedCallbackSubscribed = true;
+        stopping = false;
         log.LogInfo($"{PluginName} {PluginVersion} loaded; standalone package-scene material, terrain, collision, and navigation validation registered.");
+    }
+
+    public override bool Unload()
+    {
+        // This is the first write by design. Every managed callback and Harmony
+        // entry observes the gate before any owned Unity state is released.
+        stopping = true;
+        var residues = new List<string>();
+        AttemptUnloadStep(residues, "callbacks", DetachLifecycleCallbacksForUnload);
+        AttemptUnloadStep(residues, "markers", RetireRuntimeMarkersForUnload);
+        AttemptUnloadStep(residues, "navigation", ReleaseNavigationForUnload);
+        AttemptUnloadStep(residues, "materials", ReleaseMaterialsForUnload);
+        AttemptUnloadStep(residues, "scene", ReleaseSceneStateForUnload);
+        AttemptUnloadStep(residues, "global", ReleaseGlobalStateForUnload);
+
+        if (residues.Count == 0)
+        {
+            log?.LogInfo("Ukrainian Forest unload completed with zero owned runtime residues.");
+            return true;
+        }
+
+        log?.LogError("Ukrainian Forest unload incomplete; restart OPERATOR before changing mods. residues=[" +
+                      string.Join(";", residues) + "].");
+        return false;
+    }
+
+    private void AttemptUnloadStep(
+        List<string> residues,
+        string domain,
+        Func<string> action)
+    {
+        try
+        {
+            string residue = action();
+            if (!string.IsNullOrEmpty(residue))
+                residues.Add(domain + ":" + residue);
+        }
+        catch (Exception ex)
+        {
+            residues.Add(domain + ":exception=" + ex.GetType().Name + ":" + ex.Message);
+        }
+    }
+
+    private string DetachLifecycleCallbacksForUnload()
+    {
+        var residues = new List<string>();
+        if (sceneLoadedCallbackSubscribed)
+        {
+            try
+            {
+                SceneManager.sceneLoaded -= sceneLoadedCallback;
+                sceneLoadedCallbackSubscribed = false;
+            }
+            catch (Exception ex)
+            {
+                residues.Add("sceneLoaded=" + ex.GetType().Name);
+            }
+        }
+        if (!sceneLoadedCallbackSubscribed)
+            sceneLoadedCallback = null;
+
+        if (sceneUnloadedCallbackSubscribed)
+        {
+            try
+            {
+                SceneManager.sceneUnloaded -= sceneUnloadedCallback;
+                sceneUnloadedCallbackSubscribed = false;
+            }
+            catch (Exception ex)
+            {
+                residues.Add("sceneUnloaded=" + ex.GetType().Name);
+            }
+        }
+        if (!sceneUnloadedCallbackSubscribed)
+            sceneUnloadedCallback = null;
+        return string.Join(",", residues);
+    }
+
+    private string RetireRuntimeMarkersForUnload()
+    {
+        var residues = new List<string>();
+        var exactScenes = FindExactStandaloneForestScenesForUnload();
+        if (exactScenes.Count > 1)
+            residues.Add("exact-scene-count=" + exactScenes.Count);
+
+        foreach (Scene scene in exactScenes)
+        {
+            foreach (Transform ready in FindExactSceneTransforms(scene, RuntimeReadyMarkerName))
+            {
+                if (ready != null && ready.gameObject != null &&
+                    !lifecycleOwnedRuntimeMarkers.Any(marker =>
+                        ReferenceEquals(marker, ready.gameObject)))
+                {
+                    // RuntimeReadyMarkerName is a reserved companion contract.
+                    // Adopt every exact-scene instance for synchronous retirement,
+                    // even when another producer created it.
+                    lifecycleOwnedRuntimeMarkers.Add(ready.gameObject);
+                }
+            }
+        }
+
+        for (int index = lifecycleOwnedRuntimeMarkers.Count - 1; index >= 0; index--)
+        {
+            GameObject marker = lifecycleOwnedRuntimeMarkers[index];
+            if ((UnityEngine.Object)marker == null)
+            {
+                lifecycleOwnedRuntimeMarkers.RemoveAt(index);
+                continue;
+            }
+            try
+            {
+                marker.name = RetiredRuntimeMarkerPrefix + "UNLOAD_" +
+                    index.ToString(CultureInfo.InvariantCulture);
+                UnityEngine.Object.DestroyImmediate(marker);
+                if ((UnityEngine.Object)marker == null)
+                    lifecycleOwnedRuntimeMarkers.RemoveAt(index);
+                else
+                    residues.Add("owned-marker-still-alive=" + index);
+            }
+            catch (Exception ex)
+            {
+                residues.Add("owned-marker=" + index + ":" + ex.GetType().Name);
+            }
+        }
+
+        foreach (Scene scene in exactScenes)
+        {
+            try
+            {
+                int readyCount = FindExactSceneTransforms(scene, RuntimeReadyMarkerName).Count;
+                if (readyCount != 0)
+                {
+                    residues.Add("active-scene-ready-markers=" + readyCount);
+                    continue;
+                }
+
+                List<Transform> failureMarkers = FindExactSceneTransforms(
+                    scene,
+                    RuntimeFailureMarkerName);
+                if (failureMarkers.Count == 1)
+                    continue;
+
+                int retiredIndex = 0;
+                foreach (Transform stale in failureMarkers)
+                {
+                    if (stale == null)
+                        continue;
+                    stale.name = RetiredRuntimeMarkerPrefix + "UNLOAD_FAILURE_" +
+                        retiredIndex.ToString(CultureInfo.InvariantCulture);
+                    retiredIndex++;
+                }
+
+                var failureMarker = new GameObject(RuntimeFailureMarkerName);
+                // Record ownership before the scene move so an exception cannot
+                // orphan a live object in the persistent/default scene.
+                lifecycleOwnedRuntimeMarkers.Add(failureMarker);
+                SceneManager.MoveGameObjectToScene(failureMarker, scene);
+                int finalReadyCount = FindExactSceneTransforms(
+                    scene,
+                    RuntimeReadyMarkerName).Count;
+                int finalFailureCount = FindExactSceneTransforms(
+                    scene,
+                    RuntimeFailureMarkerName).Count;
+                if (finalReadyCount != 0 || finalFailureCount != 1)
+                {
+                    residues.Add("active-scene-terminal-ambiguous=ready" +
+                        finalReadyCount + ",failure" + finalFailureCount);
+                    continue;
+                }
+
+                // The verified terminal is now the scene/framework contract,
+                // not an owned companion residue. Reference equality prevents
+                // transferring any pre-existing or foreign marker accidentally.
+                int ownedTerminalIndex = lifecycleOwnedRuntimeMarkers.FindIndex(
+                    marker => ReferenceEquals(marker, failureMarker));
+                if (ownedTerminalIndex >= 0)
+                    lifecycleOwnedRuntimeMarkers.RemoveAt(ownedTerminalIndex);
+                else
+                    residues.Add("failure-terminal-transfer-lost");
+            }
+            catch (Exception ex)
+            {
+                residues.Add("active-scene-terminal=" + ex.GetType().Name);
+            }
+        }
+
+        foreach (Scene scene in exactScenes)
+        {
+            int readyCount = FindExactSceneTransforms(scene, RuntimeReadyMarkerName).Count;
+            int failureCount = FindExactSceneTransforms(scene, RuntimeFailureMarkerName).Count;
+            if (readyCount != 0)
+                residues.Add("active-scene-ready-markers=" + readyCount);
+            if (failureCount != 1)
+                residues.Add("active-scene-failure-markers=" + failureCount);
+        }
+        if (lifecycleOwnedRuntimeMarkers.Count != 0)
+            residues.Add("owned-runtime-markers=" + lifecycleOwnedRuntimeMarkers.Count);
+        return string.Join(",", residues.Distinct(StringComparer.Ordinal));
+    }
+
+    private List<Scene> FindExactStandaloneForestScenesForUnload()
+    {
+        var scenes = new List<Scene>();
+        Scene tracked = FindLoadedSceneByHandle(standaloneSceneHandle);
+        if (IsExactStandaloneForestScene(tracked))
+            scenes.Add(tracked);
+        if (IsExactStandaloneForestScene(mapDestinationScene) &&
+            !scenes.Any(scene => scene.handle == mapDestinationScene.handle))
+        {
+            scenes.Add(mapDestinationScene);
+        }
+        if (IsExactStandaloneForestScene(queuedMapDestinationScene) &&
+            !scenes.Any(scene => scene.handle == queuedMapDestinationScene.handle))
+        {
+            scenes.Add(queuedMapDestinationScene);
+        }
+        for (int index = 0; index < SceneManager.sceneCount; index++)
+        {
+            Scene candidate = SceneManager.GetSceneAt(index);
+            if (IsExactStandaloneForestScene(candidate) &&
+                !scenes.Any(scene => scene.handle == candidate.handle))
+            {
+                scenes.Add(candidate);
+            }
+        }
+        return scenes.OrderBy(scene => scene.handle).ToList();
+    }
+
+    private string ReleaseMaterialsForUnload()
+    {
+        var residues = new List<string>();
+        foreach (int instanceId in lifecycleOwnedRuntimeMaterials.Keys.ToArray())
+        {
+            Material material = lifecycleOwnedRuntimeMaterials[instanceId];
+            if (material == null)
+            {
+                lifecycleOwnedRuntimeMaterials.Remove(instanceId);
+                continue;
+            }
+            try
+            {
+                UnityEngine.Object.DestroyImmediate(material);
+                if (material == null)
+                    lifecycleOwnedRuntimeMaterials.Remove(instanceId);
+                else
+                    residues.Add("material-still-alive=" + instanceId);
+            }
+            catch (Exception ex)
+            {
+                residues.Add("material=" + instanceId + ":" + ex.GetType().Name);
+            }
+        }
+        completeRawPineMaterialInstanceIds.Clear();
+        rawNativeMaterialStates.Clear();
+        rawNativeMaterialLoadFailures.Clear();
+        if (lifecycleOwnedRuntimeMaterials.Count != 0)
+            residues.Add("owned-materials=" + lifecycleOwnedRuntimeMaterials.Count);
+        return string.Join(",", residues);
+    }
+
+    private string ReleaseNavigationForUnload()
+    {
+        var residues = new List<string>();
+        TryReleaseStandaloneNavigationState(
+            "plugin unload",
+            synchronous: true,
+            residues);
+        return string.Join(",", residues.Distinct(StringComparer.Ordinal));
+    }
+
+    private void DestroyOwnedUnityObjectForUnload<T>(
+        ref T ownedObject,
+        string label,
+        List<string> residues) where T : UnityEngine.Object
+    {
+        if ((UnityEngine.Object)ownedObject == null)
+        {
+            ownedObject = null;
+            return;
+        }
+        try
+        {
+            UnityEngine.Object.DestroyImmediate(ownedObject);
+            if ((UnityEngine.Object)ownedObject == null)
+                ownedObject = null;
+            else
+                residues.Add(label + "-still-alive");
+        }
+        catch (Exception ex)
+        {
+            residues.Add(label + "=" + ex.GetType().Name);
+        }
+    }
+
+    private string ReleaseSceneStateForUnload()
+    {
+        var residues = new List<string>();
+        standaloneApplyNotBeforeFrame = -1;
+        standaloneTerrainDeadlineFrame = -1;
+        pendingStandaloneReplacementSceneHandle = 0;
+        pendingStandaloneReplacementMode = default;
+        mapApplyQueued = false;
+        mapLoadInProgress = false;
+        forestGameplayReady = false;
+        pveSetupQueued = false;
+        deferredForestPveAllPlayersLoaded = false;
+        releasingForestPveAllPlayersLoaded = false;
+        nativeForestRequestQueued = false;
+        directNativeMaterialRebindPending = false;
+        directNativeMaterialSourceLoading = false;
+
+        DestroyOwnedUnityObjectForUnload(ref preMapSpawnSupportRoot,
+            "pre-map-support", residues);
+        DestroyOwnedUnityObjectForUnload(ref nativeFoliageRoot,
+            "native-foliage-root", residues);
+        bool mapRootWasOwned = ReferenceEquals(mapRoot, ownedLegacyMapRoot);
+        DestroyOwnedUnityObjectForUnload(ref ownedLegacyMapRoot,
+            "legacy-map-root", residues);
+        if (mapRoot == null || mapRootWasOwned ||
+            IsExactStandaloneForestScene(mapRoot.scene))
+        {
+            mapRoot = null;
+        }
+
+        if (privateReviewCamera != null)
+        {
+            GameObject reviewRoot = privateReviewCamera.gameObject;
+            DestroyOwnedUnityObjectForUnload(ref reviewRoot,
+                "private-review-camera", residues);
+            if (reviewRoot == null)
+            {
+                privateReviewCamera = null;
+                privateProbeCamera = null;
+            }
+        }
+        if (privateProbeRenderTarget != null)
+        {
+            try
+            {
+                privateProbeRenderTarget.Release();
+            }
+            catch (Exception ex)
+            {
+                residues.Add("private-probe-release=" + ex.GetType().Name);
+            }
+            DestroyOwnedUnityObjectForUnload(ref privateProbeRenderTarget,
+                "private-probe-target", residues);
+        }
+
+        foreach (int stateId in moddedUiStates.Keys.ToArray())
+        {
+            ModdedCerberusUiState state = moddedUiStates[stateId];
+            if (state == null || state.Root == null)
+            {
+                moddedUiStates.Remove(stateId);
+                continue;
+            }
+            GameObject root = state.Root;
+            DestroyOwnedUnityObjectForUnload(ref root, "ui-root=" + stateId, residues);
+            if (root == null)
+                moddedUiStates.Remove(stateId);
+        }
+        DestroyOwnedUnityObjectForUnload(ref moddedUiPreviewSprite,
+            "ui-preview-sprite", residues);
+        DestroyOwnedUnityObjectForUnload(ref moddedUiPreviewTexture,
+            "ui-preview-texture", residues);
+        DestroyOwnedUnityObjectForUnload(ref runtimeForestTerrainData,
+            "runtime-terrain-data", residues);
+
+        bool mapRequestInFlight =
+            (bundleLoadRequest != null && !bundleLoadRequest.isDone) ||
+            (prefabLoadRequest != null && !prefabLoadRequest.isDone);
+        if (mapRequestInFlight)
+            residues.Add("map-bundle-request-in-flight");
+        else
+            ReleaseForestBundleForUnload(ref bundle, "map-bundle", residues);
+        bool prefetchRequestInFlight = forestPrefabPrefetchRequest != null &&
+            !forestPrefabPrefetchRequest.isDone;
+        if (prefetchRequestInFlight)
+            residues.Add("prefetch-request-in-flight");
+        else
+            ReleaseForestBundleForUnload(ref forestPrefabPrefetchBundle,
+                "prefetch-bundle", residues);
+        if (bundleLoadRequest != null && !bundleLoadRequest.isDone)
+            residues.Add("bundle-request-in-flight");
+        else
+            bundleLoadRequest = null;
+        if (prefabLoadRequest != null && !prefabLoadRequest.isDone)
+            residues.Add("prefab-request-in-flight");
+        else
+            prefabLoadRequest = null;
+        if (forestPrefabPrefetchRequest != null && !forestPrefabPrefetchRequest.isDone)
+            residues.Add("prefetch-request-in-flight");
+        else
+            forestPrefabPrefetchRequest = null;
+        if (forestLoadOperation != null && !forestLoadOperation.isDone)
+            residues.Add("forest-scene-load-in-flight");
+        else
+            forestLoadOperation = null;
+        if (trenchLoadOperation != null && !trenchLoadOperation.isDone)
+            residues.Add("trench-scene-load-in-flight");
+        else
+            trenchLoadOperation = null;
+
+        ReleaseOwnedSourceSceneForUnload(ref nativeFoliageSourceScene,
+            "foliage-source-scene", residues);
+        ReleaseOwnedSourceSceneForUnload(ref nativeSandbagSourceScene,
+            "sandbag-source-scene", residues);
+        ResetStandalonePlayerHandoffFieldsForUnload();
+        if (moddedUiStates.Count != 0)
+            residues.Add("ui-roots=" + moddedUiStates.Count);
+        if (residues.Count == 0)
+        {
+            standaloneSceneHandle = 0;
+            mapDestinationScene = default;
+            queuedMapDestinationScene = default;
+            standaloneMaterialsApplied = false;
+            standaloneTreeGroundingApplied = false;
+            standaloneVisionBlockersApplied = false;
+        }
+        return string.Join(",", residues.Distinct(StringComparer.Ordinal));
+    }
+
+    private void ReleaseForestBundleForUnload(
+        ref AssetBundle ownedBundle,
+        string label,
+        List<string> residues)
+    {
+        if (ownedBundle == null)
+        {
+            ownedBundle = null;
+            return;
+        }
+        try
+        {
+            ownedBundle.Unload(false);
+            ownedBundle = null;
+        }
+        catch (Exception ex)
+        {
+            residues.Add(label + "=" + ex.GetType().Name);
+        }
+    }
+
+    private void ReleaseOwnedSourceSceneForUnload(
+        ref Scene ownedScene,
+        string label,
+        List<string> residues)
+    {
+        if (!ownedScene.IsValid() || !ownedScene.isLoaded)
+        {
+            ownedScene = default;
+            return;
+        }
+        try
+        {
+            AsyncOperation operation = SceneManager.UnloadSceneAsync(ownedScene);
+            if (operation == null)
+                residues.Add(label + "-unload-refused");
+            else if (!operation.isDone)
+                residues.Add(label + "-unload-pending");
+            else
+                ownedScene = default;
+        }
+        catch (Exception ex)
+        {
+            residues.Add(label + "=" + ex.GetType().Name);
+        }
+    }
+
+    private void ResetStandalonePlayerHandoffFieldsForUnload()
+    {
+        spawnGroundHoldController = null;
+        spawnGroundHoldTransform = null;
+        spawnGroundHoldFrames = 0;
+        spawnSafetyFramesRemaining = 0;
+        spawnSafetyLocalRootDiagnostics = 0;
+        lastSpawnSafetyGlobalControllerScanFrame = -1;
+        nativeLocalSpawnMoveRequested = false;
+        redirectedSpawnCount = 0;
+        preMapSkyRootRedirectCount = 0;
+        preMapSpawnSafetyNextFrame = 0;
+        pveEnemySpawnMarkers.Clear();
+        pendingAstarMap = null;
+        astarRetryFrames = 0;
+        astarInitialDelayFrames = 0;
+    }
+
+    private string ReleaseGlobalStateForUnload()
+    {
+        var residues = new List<string>();
+        if (harmony != null)
+        {
+            try
+            {
+                harmony.UnpatchSelf();
+                harmony = null;
+            }
+            catch (Exception ex)
+            {
+                residues.Add("harmony=" + ex.GetType().Name);
+            }
+        }
+
+        if (ownedDriverTick != null)
+        {
+            if (ReferenceEquals(ForestUpdateDriver.Tick, ownedDriverTick))
+            {
+                ForestUpdateDriver.Tick = null;
+                ownedDriverTick = null;
+            }
+            else if (ForestUpdateDriver.Tick == null)
+            {
+                ownedDriverTick = null;
+            }
+            else
+            {
+                residues.Add("driver-tick-foreign-owner");
+            }
+        }
+
+        if (updateDriverObject != null)
+        {
+            if (updateDriver != null && updateDriver.gameObject != updateDriverObject)
+            {
+                residues.Add("driver-component-ownership-mismatch");
+            }
+            else
+            {
+                DestroyOwnedUnityObjectForUnload(ref updateDriverObject,
+                    "update-driver", residues);
+                if (updateDriverObject == null)
+                    updateDriver = null;
+            }
+        }
+        else
+        {
+            updateDriverObject = null;
+            updateDriver = null;
+        }
+
+        if (ReferenceEquals(instance, this))
+            instance = null;
+        else if (instance != null)
+            residues.Add("plugin-instance-foreign-owner");
+
+        ResetManagedLifecycleFlagsForUnload();
+        if (sceneLoadedCallbackSubscribed || sceneUnloadedCallbackSubscribed)
+            residues.Add("scene-callback-remains");
+        if (ownedDriverTick != null)
+            residues.Add("owned-driver-tick-remains");
+        if (updateDriverObject != null || updateDriver != null)
+            residues.Add("owned-update-driver-remains");
+        if (ReferenceEquals(instance, this))
+            residues.Add("owned-plugin-instance-remains");
+        return string.Join(",", residues.Distinct(StringComparer.Ordinal));
+    }
+
+    private void ResetManagedLifecycleFlagsForUnload()
+    {
+        driverTickObserved = false;
+        lastDriverTickFrame = -1;
+        lastFrameRenderingFrame = -1;
+        applied = false;
+        forestRequested = false;
+        forestDressed = false;
+        trenchRequested = false;
     }
 
     private void InstallGameManagerTickPatch()
     {
         try
         {
-            harmony = new Harmony(PluginGuid);
+            harmony = new HarmonyLib.Harmony(PluginGuid);
             var postfix = typeof(ForestHarmonyHooks).GetMethod(nameof(ForestHarmonyHooks.GameManagerTick));
             var patched = new HashSet<MethodBase>();
             // A normal OPERATOR launch has no GameManager/player owner until
@@ -750,6 +1428,8 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
 
     private void OnDriverTick()
     {
+        if (stopping)
+            return;
         if (HasAlreadyProcessedUnityFrame(ref lastDriverTickFrame))
             return;
         if (!driverTickObserved)
@@ -757,6 +1437,8 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
             driverTickObserved = true;
             log?.LogInfo("Forest package runtime driver is ticking.");
         }
+        if (!ProcessStandaloneNavigationReleaseAudit())
+            return;
         ProcessStandalonePackageScene();
     }
 
@@ -798,42 +1480,57 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
 
     internal static void GameManagerTick()
     {
-        instance?.OnDriverTick();
+        var owner = instance;
+        if (owner != null && !owner.stopping)
+            owner.OnDriverTick();
     }
 
     internal static void RewritePlayerSpawn(ref Vector3 position, ref Quaternion rotation)
     {
-        instance?.RewritePlayerSpawnPosition(ref position, ref rotation);
+        var owner = instance;
+        if (owner != null && !owner.stopping)
+            owner.RewritePlayerSpawnPosition(ref position, ref rotation);
     }
 
     internal static void RewriteSelectedSpawn(ref Transform selectedSpawn)
     {
-        instance?.RewriteSelectedSpawnTransform(ref selectedSpawn);
+        var owner = instance;
+        if (owner != null && !owner.stopping)
+            owner.RewriteSelectedSpawnTransform(ref selectedSpawn);
     }
 
     internal static void PrepareGameManagerSceneSpawn(Scene scene)
     {
-        instance?.PrepareGameModeSpawnPath("GameManager.OnSceneLoaded", scene);
+        var owner = instance;
+        if (owner != null && !owner.stopping)
+            owner.PrepareGameModeSpawnPath("GameManager.OnSceneLoaded", scene);
     }
 
     internal static void PrepareGameModeSpawnPath()
     {
-        instance?.PrepareGameModeSpawnPath("PvpGameode/FFA spawn phase", default);
+        var owner = instance;
+        if (owner != null && !owner.stopping)
+            owner.PrepareGameModeSpawnPath("PvpGameode/FFA spawn phase", default);
     }
 
     internal static bool AllowInfiltrationServerAllPlayersLoaded()
     {
-        return instance?.AllowInfiltrationServerAllPlayersLoadedInstance() ?? true;
+        var owner = instance;
+        return owner == null || owner.stopping ||
+            owner.AllowInfiltrationServerAllPlayersLoadedInstance();
     }
 
     internal static bool AllowNativeRaidSpawn()
     {
-        return instance?.AllowNativeRaidSpawnInstance() ?? true;
+        var owner = instance;
+        return owner == null || owner.stopping || owner.AllowNativeRaidSpawnInstance();
     }
 
     internal static void GroundLateNetworkPlayerObject(object networkOwner)
     {
-        instance?.GroundLateNetworkPlayerObjectInstance(networkOwner);
+        var owner = instance;
+        if (owner != null && !owner.stopping)
+            owner.GroundLateNetworkPlayerObjectInstance(networkOwner);
     }
 
     private string ModDirectory => Path.Combine(Paths.PluginPath, "OperatorUkrainianForest");
@@ -841,43 +1538,135 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
 
     private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (!IsStandaloneForestScene(scene))
+        if (stopping)
             return;
+        if (!IsExactStandaloneForestScene(scene))
+            return;
+        if (pendingStandaloneReplacementSceneHandle != 0)
+        {
+            QueueStandaloneReplacementScene(scene, mode);
+            return;
+        }
 
-        ReleaseStandaloneNavigationGraph("replacement Forest scene load");
-        ReleaseStandaloneAstarHost("replacement Forest scene load");
+        if (!ReleaseStandaloneNavigation("replacement Forest scene load"))
+        {
+            QueueStandaloneReplacementScene(scene, mode);
+            return;
+        }
+        BeginStandaloneSceneGeneration(scene, mode);
+    }
+
+    private void BeginStandaloneSceneGeneration(Scene scene, LoadSceneMode mode)
+    {
         ResetStandalonePlayerHandoffState(clearDestinationScene: false);
         standaloneSceneHandle = scene.handle;
         mapDestinationScene = scene;
         applied = false;
+        forestGameplayReady = false;
         standaloneApplyNotBeforeFrame = Time.frameCount + 1;
         standaloneTerrainDeadlineFrame = Time.frameCount + 600;
         standaloneMaterialsApplied = false;
         standaloneTreeGroundingApplied = false;
+        standaloneVisionBlockersApplied = false;
         completeRawPineMaterialInstanceIds.Clear();
         rawNativeMaterialLoadFailures.Clear();
         mapRoot = null;
+        var inheritedFailures = FindExactSceneTransforms(
+            scene,
+            RuntimeFailureMarkerName);
+        if (inheritedFailures.Count != 0)
+        {
+            RejectStandalonePackageScene(
+                scene,
+                "scene arrived with pre-existing companion failure marker count=" +
+                inheritedFailures.Count);
+            return;
+        }
+        var unvalidatedReadyMarkers = FindExactSceneTransforms(
+            scene,
+            RuntimeReadyMarkerName);
+        for (var markerIndex = 0; markerIndex < unvalidatedReadyMarkers.Count; markerIndex++)
+        {
+            var marker = unvalidatedReadyMarkers[markerIndex];
+            if (marker != null)
+            {
+                marker.name = RetiredRuntimeMarkerPrefix + "UNVALIDATED_" +
+                    markerIndex.ToString(CultureInfo.InvariantCulture);
+            }
+        }
         log?.LogInfo("Forest package scene observed through the native operation load: path=" +
                      scene.path + ", mode=" + mode + ", applyFrame=" +
-                     standaloneApplyNotBeforeFrame + ".");
+                     standaloneApplyNotBeforeFrame +
+                     ", retiredUnvalidatedReadyMarkers=" +
+                     unvalidatedReadyMarkers.Count + ".");
+    }
+
+    private void QueueStandaloneReplacementScene(Scene scene, LoadSceneMode mode)
+    {
+        if (pendingStandaloneReplacementSceneHandle == 0)
+        {
+            pendingStandaloneReplacementSceneHandle = scene.handle;
+            pendingStandaloneReplacementMode = mode;
+            log?.LogWarning("Forest replacement scene queued until the prior navigation generation has an exact disposition: handle=" +
+                            scene.handle + ".");
+            return;
+        }
+        if (pendingStandaloneReplacementSceneHandle == scene.handle)
+            return;
+
+        TryPublishStandaloneRuntimeContractMarker(scene, ready: false, out _);
+        log?.LogError("Forest refused an additional replacement scene while navigation cleanup is pending: queuedHandle=" +
+                      pendingStandaloneReplacementSceneHandle + ", refusedHandle=" + scene.handle + ".");
+    }
+
+    private bool TryActivatePendingStandaloneReplacement()
+    {
+        if (pendingStandaloneReplacementSceneHandle == 0)
+            return true;
+        var scene = FindLoadedSceneByHandle(pendingStandaloneReplacementSceneHandle);
+        if (!IsExactStandaloneForestScene(scene))
+        {
+            log?.LogWarning("Forest discarded a queued replacement scene which unloaded before navigation cleanup completed: handle=" +
+                            pendingStandaloneReplacementSceneHandle + ".");
+            pendingStandaloneReplacementSceneHandle = 0;
+            pendingStandaloneReplacementMode = default;
+            return true;
+        }
+
+        LoadSceneMode mode = pendingStandaloneReplacementMode;
+        pendingStandaloneReplacementSceneHandle = 0;
+        pendingStandaloneReplacementMode = default;
+        BeginStandaloneSceneGeneration(scene, mode);
+        return true;
     }
 
     private void OnSceneUnloaded(Scene scene)
     {
+        if (stopping)
+            return;
+        if (scene.handle == pendingStandaloneReplacementSceneHandle)
+        {
+            pendingStandaloneReplacementSceneHandle = 0;
+            pendingStandaloneReplacementMode = default;
+            log?.LogInfo("Forest queued replacement scene unloaded before activation; pending generation cleared.");
+            return;
+        }
         if (scene.handle != standaloneSceneHandle)
             return;
-        ReleaseStandaloneNavigationGraph("Forest scene unload");
-        ReleaseStandaloneAstarHost("Forest scene unload");
+        bool navigationReleased = ReleaseStandaloneNavigation("Forest scene unload");
         ResetStandalonePlayerHandoffState(clearDestinationScene: true);
         standaloneSceneHandle = 0;
         standaloneApplyNotBeforeFrame = -1;
         standaloneTerrainDeadlineFrame = -1;
         standaloneMaterialsApplied = false;
         standaloneTreeGroundingApplied = false;
+        standaloneVisionBlockersApplied = false;
+        forestGameplayReady = false;
         completeRawPineMaterialInstanceIds.Clear();
         rawNativeMaterialLoadFailures.Clear();
         mapRoot = null;
-        log?.LogInfo("Forest package scene unloaded; package runtime state released.");
+        log?.LogInfo("Forest package scene unloaded; package runtime state released, navigationReleased=" +
+                     navigationReleased + ".");
     }
 
     private void ResetStandalonePlayerHandoffState(bool clearDestinationScene)
@@ -917,6 +1706,23 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
             StringComparison.OrdinalIgnoreCase);
     }
 
+    private static bool IsExactStandaloneForestScene(Scene scene)
+    {
+        return scene.IsValid() && scene.isLoaded &&
+            !string.IsNullOrWhiteSpace(scene.path) &&
+            string.Equals(
+                scene.path,
+                StandaloneScenePath,
+                StringComparison.Ordinal);
+    }
+
+    private bool IsFrameworkOwnedStandaloneGeneration()
+    {
+        if (standaloneSceneHandle == 0)
+            return false;
+        return IsExactStandaloneForestScene(FindLoadedSceneByHandle(standaloneSceneHandle));
+    }
+
     private void ProcessStandalonePackageScene()
     {
         if (standaloneSceneHandle == 0 || standaloneApplyNotBeforeFrame < 0 ||
@@ -924,13 +1730,39 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
             return;
 
         var scene = FindLoadedSceneByHandle(standaloneSceneHandle);
-        if (!IsStandaloneForestScene(scene))
+        if (!scene.IsValid() || !scene.isLoaded)
+        {
+            standaloneApplyNotBeforeFrame = -1;
+            log?.LogError("Forest package runtime lost its exact scene generation before readiness could be decided.");
             return;
+        }
+        if (!IsExactStandaloneForestScene(scene))
+        {
+            standaloneApplyNotBeforeFrame = -1;
+            log?.LogError("Forest package runtime refused to publish a companion marker for non-exact scene path '" +
+                          scene.path + "'; expected '" + StandaloneScenePath + "'.");
+            return;
+        }
+
+        try
+        {
+            PrepareStandalonePackageScene(scene);
+        }
+        catch (Exception ex)
+        {
+            RejectStandalonePackageScene(
+                scene,
+                "unhandled readiness exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+    }
+
+    private void PrepareStandalonePackageScene(Scene scene)
+    {
         if (!HasExactSceneTransform(scene, StandaloneMapMarker))
         {
-            log?.LogError("Forest package runtime rejected a scene without its exact map ownership marker: " +
-                          StandaloneMapMarker + ".");
-            standaloneApplyNotBeforeFrame = -1;
+            RejectStandalonePackageScene(
+                scene,
+                "missing exact map ownership marker '" + StandaloneMapMarker + "'");
             return;
         }
 
@@ -940,10 +1772,31 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
                 root != null && string.Equals(root.name, MapRootName, StringComparison.Ordinal));
             if (mapRoot == null)
             {
-                log?.LogError("Forest package runtime could not find its authored world root " + MapRootName + ".");
-                standaloneApplyNotBeforeFrame = -1;
+                RejectStandalonePackageScene(
+                    scene,
+                    "missing authored world root '" + MapRootName + "'");
                 return;
             }
+        }
+        if (mapRoot.scene.handle != scene.handle)
+        {
+            RejectStandalonePackageScene(
+                scene,
+                "authored world root belongs to scene handle=" + mapRoot.scene.handle +
+                " instead of exact handle=" + scene.handle);
+            return;
+        }
+
+        if (!standaloneVisionBlockersApplied)
+        {
+            if (!ConfigureForestVegetationVisionBlockers(mapRoot.transform))
+            {
+                RejectStandalonePackageScene(
+                    scene,
+                    "authored AI vegetation sight blockers are incomplete");
+                return;
+            }
+            standaloneVisionBlockersApplied = true;
         }
 
         if (!standaloneMaterialsApplied)
@@ -960,8 +1813,9 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
         {
             if (Time.frameCount <= standaloneTerrainDeadlineFrame)
                 return;
-            log?.LogError("Forest package runtime timed out waiting for the generic loader to bind one shared TerrainData to render and collision.");
-            standaloneApplyNotBeforeFrame = -1;
+            RejectStandalonePackageScene(
+                scene,
+                "timed out waiting for one shared TerrainData on Terrain and TerrainCollider");
             return;
         }
 
@@ -972,22 +1826,68 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
         }
         RepairNativeTerrainMaterials(mapRoot);
         Physics.SyncTransforms();
-        EnsureStandaloneNavigationGraph(terrain);
+        var navigationResult = EnsureStandaloneNavigationGraph(terrain);
+        if (!navigationResult.Succeeded)
+        {
+            RejectStandalonePackageScene(scene, navigationResult.Reason);
+            return;
+        }
+        var worldResult = ValidateStandaloneWorldContract(scene, mapRoot);
+        if (!worldResult.Succeeded)
+        {
+            RejectStandalonePackageScene(scene, worldResult.Reason);
+            return;
+        }
+
         // Publish this exact standalone scene generation to the shared spawn
-        // hooks only after TerrainData and its collider are coherent. This is
-        // the same readiness point used by the generic map loader.
+        // hooks only after TerrainData, collision, map-owned navigation, RVO,
+        // materials, and every authored active or inactive PVE marker pass.
         mapDestinationScene = scene;
         applied = true;
+        forestGameplayReady = true;
         spawnSafetyFramesRemaining = Math.Max(
             spawnSafetyFramesRemaining,
             SpawnSafetyFrameWindow);
         spawnSafetyLocalRootDiagnostics = 0;
         nativeLocalSpawnMoveRequested = false;
-        var repairedPlayers = GroundAirbornePlayerControllers(mapRoot.transform);
-        if (repairedPlayers > 0)
-            log?.LogInfo("Forest standalone readiness grounded invalid player roots=" + repairedPlayers + ".");
-        LogStandaloneWorldContract(scene, mapRoot);
+        // Modded Operations owns player placement and every PVE population for
+        // exact package scenes. The companion publishes only world readiness;
+        // it must never move a network player or configure/spawn RaidManager AI.
+        if (!TryPublishStandaloneRuntimeContractMarker(
+                scene,
+                ready: true,
+                out string markerError))
+        {
+            RejectStandalonePackageScene(
+                scene,
+                "ready marker publication failed: " + markerError);
+            return;
+        }
         standaloneApplyNotBeforeFrame = -1;
+        log?.LogInfo(
+            "Forest exact package-scene runtime contract READY: scene=" + scene.path +
+            ", marker=" + RuntimeReadyMarkerName +
+            ", navigation=" + navigationResult.Reason +
+            ", world=" + worldResult.Reason + ".");
+    }
+
+    private void RejectStandalonePackageScene(Scene scene, string reason)
+    {
+        applied = false;
+        forestGameplayReady = false;
+        standaloneApplyNotBeforeFrame = -1;
+        standaloneTerrainDeadlineFrame = -1;
+        ReleaseStandaloneNavigation("exact package-scene readiness failure");
+        var published = TryPublishStandaloneRuntimeContractMarker(
+            scene,
+            ready: false,
+            out string markerError);
+        log?.LogError(
+            "Forest exact package-scene runtime contract FAILED: scene=" + scene.path +
+            ", reason=" + reason +
+            ", marker=" + RuntimeFailureMarkerName +
+            ", markerPublished=" + published +
+            (string.IsNullOrEmpty(markerError) ? "." : ", markerError=" + markerError + "."));
     }
 
     private void AlignStandaloneAuthoredTreesToTerrain(Terrain terrain)
@@ -1128,10 +2028,301 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
             ", largestCorrection=" + largestCorrection.ToString("F2") + "m.");
     }
 
-    private void EnsureStandaloneNavigationGraph(Terrain terrain)
+    private static Transform[] GetAuthoredPveMarkers(GameObject root)
+    {
+        if (root == null)
+            return Array.Empty<Transform>();
+        // Include inactive HVT/utility markers. Their authored activation is
+        // mode-specific, but their geometry contract is still valid whenever
+        // the exact Forest A* graph covers the marker.
+        return root.GetComponentsInChildren<Transform>(true)
+            .Where(marker => marker != null &&
+                (marker.name.StartsWith("PVE_EnemySpawn_", StringComparison.OrdinalIgnoreCase) ||
+                 marker.name.StartsWith("PVE_HVTSpawn_", StringComparison.OrdinalIgnoreCase)))
+            .ToArray();
+    }
+
+    private static bool TryValidateOrdinaryEnemyMarkerSpacing(
+        Transform[] enemyMarkers,
+        out float minimumPlanarSeparation,
+        out string failure)
+    {
+        minimumPlanarSeparation = 0f;
+        var failures = new List<string>();
+        if (enemyMarkers == null)
+        {
+            failure = "markerArray=null";
+            return false;
+        }
+
+        var orderedMarkers = enemyMarkers
+            .Where(marker => marker != null)
+            .OrderBy(marker => marker.name, StringComparer.Ordinal)
+            .ThenBy(marker => marker.position.x)
+            .ThenBy(marker => marker.position.z)
+            .ToArray();
+        if (orderedMarkers.Length != enemyMarkers.Length)
+        {
+            failures.Add("nullMarkers=" +
+                (enemyMarkers.Length - orderedMarkers.Length));
+        }
+
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var duplicateNames = new List<string>();
+        var nonFiniteMarkers = new List<string>();
+        foreach (var marker in orderedMarkers)
+        {
+            if (!names.Add(marker.name))
+                duplicateNames.Add(marker.name);
+            Vector3 position = marker.position;
+            if (float.IsNaN(position.x) || float.IsInfinity(position.x) ||
+                float.IsNaN(position.y) || float.IsInfinity(position.y) ||
+                float.IsNaN(position.z) || float.IsInfinity(position.z))
+            {
+                nonFiniteMarkers.Add(marker.name);
+            }
+        }
+        if (duplicateNames.Count != 0)
+        {
+            failures.Add("duplicateNames=" +
+                string.Join("|", duplicateNames.Take(4)));
+        }
+        if (nonFiniteMarkers.Count != 0)
+        {
+            failures.Add("nonFiniteMarkers=" +
+                string.Join("|", nonFiniteMarkers.Take(4)));
+        }
+
+        float observedMinimum = float.PositiveInfinity;
+        string closestPair = string.Empty;
+        for (var leftIndex = 0; leftIndex < orderedMarkers.Length; leftIndex++)
+        {
+            Vector3 left = orderedMarkers[leftIndex].position;
+            for (var rightIndex = leftIndex + 1;
+                 rightIndex < orderedMarkers.Length;
+                 rightIndex++)
+            {
+                Vector3 right = orderedMarkers[rightIndex].position;
+                float deltaX = left.x - right.x;
+                float deltaZ = left.z - right.z;
+                float separation = Mathf.Sqrt(
+                    deltaX * deltaX + deltaZ * deltaZ);
+                if (separation >= observedMinimum)
+                    continue;
+                observedMinimum = separation;
+                closestPair = orderedMarkers[leftIndex].name + "|" +
+                    orderedMarkers[rightIndex].name;
+            }
+        }
+
+        if (!float.IsPositiveInfinity(observedMinimum))
+            minimumPlanarSeparation = observedMinimum;
+        if (orderedMarkers.Length < 2)
+        {
+            failures.Add("insufficientMarkersForSpacing=" +
+                orderedMarkers.Length);
+        }
+        else if (observedMinimum <= 0.0001f)
+        {
+            failures.Add("duplicatePosition=" + closestPair);
+        }
+        if (orderedMarkers.Length >= 2 &&
+            observedMinimum + 0.0001f <
+                ForestEnemyMarkerMinimumPlanarSeparation)
+        {
+            failures.Add(
+                "minimumPlanarSeparation=" +
+                observedMinimum.ToString("F3", CultureInfo.InvariantCulture) +
+                "m<" +
+                ForestEnemyMarkerMinimumPlanarSeparation.ToString(
+                    "F1",
+                    CultureInfo.InvariantCulture) +
+                "m;closest=" + closestPair);
+        }
+
+        failure = string.Join(";", failures);
+        return failures.Count == 0;
+    }
+
+    private static bool TryAcceptWalkableMarkerCandidate(
+        AstarPath astar,
+        Terrain terrain,
+        Vector3 authoredPosition,
+        Vector3 probePosition,
+        IReadOnlyList<Vector3> reservedEnemyPositions,
+        bool enforceEnemySpacing,
+        out Vector3 nodeCenter,
+        out float horizontalSnapDistance)
+    {
+        nodeCenter = default;
+        horizontalSnapDistance = 0f;
+        if (astar == null || terrain == null)
+            return false;
+
+        var nearest = astar.GetNearest(probePosition, NNConstraint.Walkable);
+        if (nearest.node == null)
+            return false;
+        var candidate = (Vector3)nearest.node.position;
+        float snapDistance = Vector2.Distance(
+            new Vector2(authoredPosition.x, authoredPosition.z),
+            new Vector2(candidate.x, candidate.z));
+        if (snapDistance > ForestPveMarkerMaximumSnapDistance + 0.0001f ||
+            !IsInsideForestPlayableBounds(
+                candidate,
+                terrain,
+                ForestPveMarkerBoundaryClearance))
+        {
+            return false;
+        }
+
+        if (enforceEnemySpacing && reservedEnemyPositions != null)
+        {
+            for (var index = 0; index < reservedEnemyPositions.Count; index++)
+            {
+                Vector3 reserved = reservedEnemyPositions[index];
+                float deltaX = candidate.x - reserved.x;
+                float deltaZ = candidate.z - reserved.z;
+                float separation = Mathf.Sqrt(deltaX * deltaX + deltaZ * deltaZ);
+                if (separation + 0.0001f < ForestEnemyMarkerMinimumPlanarSeparation)
+                    return false;
+            }
+        }
+
+        nodeCenter = candidate;
+        horizontalSnapDistance = snapDistance;
+        return true;
+    }
+
+    private static bool TryResolveWalkableMarkerPosition(
+        AstarPath astar,
+        Terrain terrain,
+        Vector3 authoredPosition,
+        IReadOnlyList<Vector3> reservedEnemyPositions,
+        bool enforceEnemySpacing,
+        out Vector3 nodeCenter,
+        out float horizontalSnapDistance,
+        out float alternativeProbeRadius)
+    {
+        nodeCenter = default;
+        horizontalSnapDistance = 0f;
+        alternativeProbeRadius = 0f;
+
+        int maximumRing = Mathf.CeilToInt(
+            ForestPveMarkerMaximumSnapDistance /
+            ForestPveMarkerAlternativeProbeStep);
+        for (var ring = 0; ring <= maximumRing; ring++)
+        {
+            if (ring == 0)
+            {
+                if (TryAcceptWalkableMarkerCandidate(
+                        astar,
+                        terrain,
+                        authoredPosition,
+                        authoredPosition,
+                        reservedEnemyPositions,
+                        enforceEnemySpacing,
+                        out nodeCenter,
+                        out horizontalSnapDistance))
+                {
+                    return true;
+                }
+                continue;
+            }
+
+            float radius = ring * ForestPveMarkerAlternativeProbeStep;
+            for (var xStep = -ring; xStep <= ring; xStep++)
+            {
+                float offsetX = xStep * ForestPveMarkerAlternativeProbeStep;
+                var nearProbe = new Vector3(
+                    authoredPosition.x + offsetX,
+                    authoredPosition.y,
+                    authoredPosition.z - radius);
+                if (TryAcceptWalkableMarkerCandidate(
+                        astar,
+                        terrain,
+                        authoredPosition,
+                        nearProbe,
+                        reservedEnemyPositions,
+                        enforceEnemySpacing,
+                        out nodeCenter,
+                        out horizontalSnapDistance))
+                {
+                    alternativeProbeRadius = radius;
+                    return true;
+                }
+
+                var farProbe = new Vector3(
+                    authoredPosition.x + offsetX,
+                    authoredPosition.y,
+                    authoredPosition.z + radius);
+                if (TryAcceptWalkableMarkerCandidate(
+                        astar,
+                        terrain,
+                        authoredPosition,
+                        farProbe,
+                        reservedEnemyPositions,
+                        enforceEnemySpacing,
+                        out nodeCenter,
+                        out horizontalSnapDistance))
+                {
+                    alternativeProbeRadius = radius;
+                    return true;
+                }
+            }
+
+            for (var zStep = -ring + 1; zStep <= ring - 1; zStep++)
+            {
+                float offsetZ = zStep * ForestPveMarkerAlternativeProbeStep;
+                var leftProbe = new Vector3(
+                    authoredPosition.x - radius,
+                    authoredPosition.y,
+                    authoredPosition.z + offsetZ);
+                if (TryAcceptWalkableMarkerCandidate(
+                        astar,
+                        terrain,
+                        authoredPosition,
+                        leftProbe,
+                        reservedEnemyPositions,
+                        enforceEnemySpacing,
+                        out nodeCenter,
+                        out horizontalSnapDistance))
+                {
+                    alternativeProbeRadius = radius;
+                    return true;
+                }
+
+                var rightProbe = new Vector3(
+                    authoredPosition.x + radius,
+                    authoredPosition.y,
+                    authoredPosition.z + offsetZ);
+                if (TryAcceptWalkableMarkerCandidate(
+                        astar,
+                        terrain,
+                        authoredPosition,
+                        rightProbe,
+                        reservedEnemyPositions,
+                        enforceEnemySpacing,
+                        out nodeCenter,
+                        out horizontalSnapDistance))
+                {
+                    alternativeProbeRadius = radius;
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private StandaloneValidationResult EnsureStandaloneNavigationGraph(Terrain terrain)
     {
         try
         {
+            if (!ReleaseStandaloneNavigation("navigation graph rebuild"))
+            {
+                return StandaloneValidationResult.Failure(
+                    "navigation validation blocked: prior owned navigation generation is not yet disposed");
+            }
+
             AstarPath.FindAstarPath();
             var astar = AstarPath.active;
             if (astar == null)
@@ -1147,35 +2338,82 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
             }
             if (astar == null || astar.data == null)
             {
-                log?.LogError("Forest navigation graph could not be created because the native AstarPath service did not initialize.");
-                ReleaseStandaloneAstarHost("failed AstarPath initialization");
-                return;
+                ReleaseStandaloneNavigation("failed AstarPath initialization");
+                return StandaloneValidationResult.Failure(
+                    "navigation validation failed: native AstarPath did not initialize");
             }
 
-            ReleaseStandaloneNavigationGraph("navigation graph rebuild");
+            // Every inspected vanilla operation scene co-locates an enabled
+            // RVOSimulator with its AstarPath component. FollowerEntity can
+            // create an ECS entity and resolve a path without that service,
+            // but its local-avoidance movement stage does not advance the
+            // character root. Preserve the vanilla service contract instead
+            // of forcing bot transforms or writing custom movement code.
+            var astarHost = astar.gameObject;
+            standaloneRvoSimulator = astarHost == null
+                ? null
+                : astarHost.GetComponent<RVOSimulator>();
+            if (standaloneRvoSimulator == null && RVOSimulator.active != null)
+            {
+                standaloneRvoSimulator = RVOSimulator.active;
+                log?.LogInfo("Forest package reused the active native RVOSimulator required by FollowerEntity movement.");
+            }
+            if (standaloneRvoSimulator == null && astarHost != null)
+            {
+                standaloneRvoSimulator = astarHost.AddComponent<RVOSimulator>();
+                ownedStandaloneRvoSimulator = standaloneRvoSimulator;
+                log?.LogInfo("Forest package created the vanilla co-located RVOSimulator required by FollowerEntity movement.");
+            }
+            if (standaloneRvoSimulator == null ||
+                !standaloneRvoSimulator.isActiveAndEnabled)
+            {
+                ReleaseStandaloneNavigation("failed RVOSimulator initialization");
+                return StandaloneValidationResult.Failure(
+                    "navigation validation failed: no active native RVOSimulator");
+            }
+
             var terrainData = terrain == null ? null : terrain.terrainData;
             if (terrainData == null)
             {
-                log?.LogError("Forest navigation graph could not be created because the reconstructed TerrainData is unavailable.");
-                return;
+                return StandaloneValidationResult.Failure(
+                    "navigation validation failed: reconstructed TerrainData is unavailable");
             }
 
             const float nodeSize = 1f;
             var size = terrainData.size;
-            var width = Mathf.CeilToInt(ForestPlayableBoundaryWidth / nodeSize);
-            var depth = Mathf.CeilToInt(ForestPlayableBoundaryLength / nodeSize);
+            var navigationWidth = ForestPlayableBoundaryWidth -
+                ForestPveMarkerBoundaryClearance * 2f;
+            var navigationLength = ForestPlayableBoundaryLength -
+                ForestPveMarkerBoundaryClearance * 2f;
+            var width = Mathf.CeilToInt(navigationWidth / nodeSize);
+            var depth = Mathf.CeilToInt(navigationLength / nodeSize);
+            int navigationOwnerInstanceId = astar.GetInstanceID();
+            int navigationGeneration = standaloneNavigationGenerationCounter + 1;
+            string navigationSemanticName = StandaloneNavigationGraphName +
+                "_OWNER_" + navigationOwnerInstanceId.ToString(CultureInfo.InvariantCulture) +
+                "_GEN_" + navigationGeneration.ToString(CultureInfo.InvariantCulture);
             var nativeGraph = astar.data.AddGraph(Il2CppType.Of<GridGraph>());
+            if (nativeGraph == null)
+            {
+                return StandaloneValidationResult.Failure(
+                    "navigation validation failed: native AddGraph returned null");
+            }
+            standaloneNavigationGenerationCounter = navigationGeneration;
+            standaloneNavigationGeneration = navigationGeneration;
+            standaloneNavigationOwner = astar;
+            standaloneNavigationOwnerInstanceId = navigationOwnerInstanceId;
+            standaloneNavigationGraph = nativeGraph;
+            standaloneNavigationRemoveAttemptCount = 0;
+            standaloneNavigationSemanticName = navigationSemanticName;
+            nativeGraph.name = standaloneNavigationSemanticName;
             var graph = nativeGraph == null ? null : nativeGraph.TryCast<GridGraph>();
             if (graph == null)
             {
-                log?.LogError("Forest navigation graph creation returned a graph that could not be cast to the native GridGraph wrapper.");
-                if (nativeGraph != null)
-                    astar.data.RemoveGraph(nativeGraph);
-                return;
+                ReleaseStandaloneNavigation("incompatible navigation graph type");
+                return StandaloneValidationResult.Failure(
+                    "navigation validation failed: native graph was not a GridGraph");
             }
 
-            standaloneNavigationGraph = graph;
-            graph.name = "MOD_UkrainianForest_RuntimeNavigation";
             graph.center = terrain.transform.position + new Vector3(
                 ForestPlayableMinimumX - ForestTerrainMinimumX + ForestPlayableBoundaryWidth * 0.5f,
                 0f,
@@ -1219,68 +2457,126 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
                 terrain.gameObject.layer = originalTerrainLayer;
                 Physics.SyncTransforms();
             }
-            const float maximumAuthoredMarkerSnapDistance = 16f;
             var snappedMarkerCount = 0;
             var rejectedMarkerCount = 0;
             var rejectedMarkers = new List<string>();
             var maximumMarkerSnapDistance = 0f;
             var maximumMarkerVerticalCorrection = 0f;
-            if (mapRoot != null)
+            var maximumAlternativeProbeRadius = 0f;
+            var reassignedEnemyMarkerCount = 0;
+            var authoredPveMarkers = GetAuthoredPveMarkers(mapRoot)
+                .OrderBy(marker => marker.name.StartsWith(
+                    "PVE_EnemySpawn_",
+                    StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(marker => marker.name, StringComparer.Ordinal)
+                .ToArray();
+            var ordinaryEnemyMarkers = authoredPveMarkers
+                .Where(marker => marker.name.StartsWith(
+                    "PVE_EnemySpawn_",
+                    StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            var reservedEnemyPositions = new List<Vector3>(ordinaryEnemyMarkers.Length);
+            var enemyMarkerCount = ordinaryEnemyMarkers.Length;
+            var hvtMarkerCount = authoredPveMarkers.Count(marker =>
+                marker.name.StartsWith("PVE_HVTSpawn_", StringComparison.OrdinalIgnoreCase));
+            foreach (var marker in authoredPveMarkers)
             {
-                foreach (var marker in mapRoot.GetComponentsInChildren<Transform>(true))
+                if (!IsInsideForestPlayableBounds(
+                        marker.position,
+                        terrain,
+                        ForestPveMarkerBoundaryClearance))
                 {
-                    if (marker == null ||
-                        (!marker.name.StartsWith("PVE_EnemySpawn_", StringComparison.OrdinalIgnoreCase) &&
-                         !marker.name.StartsWith("PVE_HVTSpawn_", StringComparison.OrdinalIgnoreCase)))
-                        continue;
-                    if (!IsInsideForestPlayableBounds(marker.position, terrain, ForestPveMarkerBoundaryClearance))
-                    {
-                        var originalName = marker.name;
-                        marker.name = "INVALID_OUTSIDE_PLAYABLE_" + originalName;
-                        rejectedMarkerCount++;
-                        rejectedMarkers.Add(originalName + ":outsidePlayableWall");
-                        continue;
-                    }
-                    var nearest = astar.GetNearest(marker.position, NNConstraint.Walkable);
-                    if (nearest.node == null)
-                    {
-                        rejectedMarkerCount++;
-                        rejectedMarkers.Add(marker.name + ":noWalkableNode");
-                        continue;
-                    }
-                    var nodeCenter = (Vector3)nearest.node.position;
-                    var snapDistance = Vector2.Distance(
-                        new Vector2(marker.position.x, marker.position.z),
-                        new Vector2(nodeCenter.x, nodeCenter.z));
-                    if (snapDistance > maximumAuthoredMarkerSnapDistance)
-                    {
-                        rejectedMarkerCount++;
-                        rejectedMarkers.Add(marker.name + ":" + snapDistance.ToString("F2") + "m");
-                        continue;
-                    }
-                    maximumMarkerVerticalCorrection = Mathf.Max(
-                        maximumMarkerVerticalCorrection,
-                        Mathf.Abs(marker.position.y - nodeCenter.y));
-                    marker.position = nodeCenter + Vector3.up * 0.03f;
-                    snappedMarkerCount++;
-                    maximumMarkerSnapDistance = Mathf.Max(maximumMarkerSnapDistance, snapDistance);
+                    var originalName = marker.name;
+                    marker.name = "INVALID_OUTSIDE_PLAYABLE_" + originalName;
+                    rejectedMarkerCount++;
+                    rejectedMarkers.Add(originalName + ":outsidePlayableWall");
+                    continue;
                 }
-                Physics.SyncTransforms();
+                bool ordinaryEnemy = marker.name.StartsWith(
+                    "PVE_EnemySpawn_",
+                    StringComparison.OrdinalIgnoreCase);
+                Vector3 authoredPosition = marker.position;
+                if (!TryResolveWalkableMarkerPosition(
+                        astar,
+                        terrain,
+                        authoredPosition,
+                        reservedEnemyPositions,
+                        ordinaryEnemy,
+                        out Vector3 nodeCenter,
+                        out float snapDistance,
+                        out float alternativeProbeRadius))
+                {
+                    rejectedMarkerCount++;
+                    rejectedMarkers.Add(marker.name + ":noSeparatedWalkableNodeWithin" +
+                        ForestPveMarkerMaximumSnapDistance.ToString("F0", CultureInfo.InvariantCulture) + "m");
+                    continue;
+                }
+                maximumMarkerVerticalCorrection = Mathf.Max(
+                    maximumMarkerVerticalCorrection,
+                    Mathf.Abs(authoredPosition.y - nodeCenter.y));
+                marker.position = nodeCenter + Vector3.up * 0.03f;
+                if (ordinaryEnemy)
+                {
+                    reservedEnemyPositions.Add(nodeCenter);
+                    if (alternativeProbeRadius > 0f)
+                        reassignedEnemyMarkerCount++;
+                }
+                snappedMarkerCount++;
+                maximumMarkerSnapDistance = Mathf.Max(maximumMarkerSnapDistance, snapDistance);
+                maximumAlternativeProbeRadius = Mathf.Max(
+                    maximumAlternativeProbeRadius,
+                    alternativeProbeRadius);
             }
-            var markerCount = 0;
-            var markerCountOnGraph = 0;
-            if (mapRoot != null)
+            Physics.SyncTransforms();
+            var markerCount = authoredPveMarkers.Length;
+            var markerCountOnGraph = authoredPveMarkers.Count(marker =>
+                astar.IsPointOnNavmesh(marker.position));
+            var enemyMarkerSpacingValid =
+                TryValidateOrdinaryEnemyMarkerSpacing(
+                    ordinaryEnemyMarkers,
+                    out float postSnapEnemyMinimumPlanarSeparation,
+                    out string enemyMarkerSpacingFailure);
+            var ownedGraphCount = 0;
+            var residentGraphs = astar.graphs;
+            if (residentGraphs != null)
             {
-                foreach (var marker in mapRoot.GetComponentsInChildren<Transform>(true))
+                for (var graphIndex = 0; graphIndex < residentGraphs.Length; graphIndex++)
                 {
-                    if (marker == null ||
-                        (!marker.name.StartsWith("PVE_EnemySpawn_", StringComparison.OrdinalIgnoreCase) &&
-                         !marker.name.StartsWith("PVE_HVTSpawn_", StringComparison.OrdinalIgnoreCase)))
-                        continue;
-                    markerCount++;
-                    if (astar.IsPointOnNavmesh(marker.position))
-                        markerCountOnGraph++;
+                    var residentGraph = residentGraphs[graphIndex];
+                    if (residentGraph != null && string.Equals(
+                            residentGraph.name,
+                            graph.name,
+                            StringComparison.Ordinal))
+                    {
+                        ownedGraphCount++;
+                    }
                 }
+            }
+            var astarServiceSceneHandle = astarHost == null
+                ? 0
+                : (int)astarHost.scene.handle;
+            var navigationFailures = new List<string>();
+            if (enemyMarkerCount != ForestEnemyMarkerCount)
+                navigationFailures.Add("enemyMarkers=" + enemyMarkerCount);
+            if (hvtMarkerCount != ForestHvtMarkerCount)
+                navigationFailures.Add("hvtMarkers=" + hvtMarkerCount);
+            if (rejectedMarkerCount != 0)
+                navigationFailures.Add("rejectedMarkers=" + rejectedMarkerCount);
+            if (snappedMarkerCount != markerCount)
+                navigationFailures.Add("snappedMarkers=" + snappedMarkerCount + "/" + markerCount);
+            if (markerCountOnGraph != markerCount)
+                navigationFailures.Add("markersOnGraph=" + markerCountOnGraph + "/" + markerCount);
+            if (!enemyMarkerSpacingValid)
+            {
+                navigationFailures.Add(
+                    "enemyMarkerSpacing=" + enemyMarkerSpacingFailure);
+            }
+            if (standaloneNavigationGraph == null || ownedGraphCount != 1)
+                navigationFailures.Add("ownedGraphs=" + ownedGraphCount);
+            if (standaloneRvoSimulator == null ||
+                !standaloneRvoSimulator.isActiveAndEnabled)
+            {
+                navigationFailures.Add("rvoInactive");
             }
             log?.LogInfo(
                 "Forest package navigation graph scanned: graph=" + graph.name +
@@ -1291,61 +2587,460 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
                 ", rejectedPveMarkers=" + rejectedMarkerCount +
                 ", maximumHorizontalSnapDistance=" + maximumMarkerSnapDistance.ToString("F2") +
                 ", maximumVerticalCorrection=" + maximumMarkerVerticalCorrection.ToString("F2") +
+                ", reassignedEnemyMarkers=" + reassignedEnemyMarkerCount +
+                ", maximumAlternativeProbeRadius=" + maximumAlternativeProbeRadius.ToString("F2") +
+                ", postSnapEnemyMinimumPlanarSeparation=" +
+                    postSnapEnemyMinimumPlanarSeparation.ToString("F3", CultureInfo.InvariantCulture) + "m" +
                 ", playableBounds=" + ForestPlayableBoundaryWidth.ToString("F0") + "x" + ForestPlayableBoundaryLength.ToString("F0") +
                 ", pveMarkersOnGraph=" + markerCountOnGraph + "/" + markerCount +
                 (rejectedMarkers.Count == 0
                     ? "."
                     : ", rejected=[" + string.Join(",", rejectedMarkers) + "]."));
+            if (navigationFailures.Count != 0)
+            {
+                return StandaloneValidationResult.Failure(
+                    "navigation validation failed [" +
+                    string.Join(",", navigationFailures) + "]");
+            }
+            return StandaloneValidationResult.Success(
+                "graph=" + graph.name +
+                ", nodes=" + width + "x" + depth +
+                ", markersOnGraph=" + markerCountOnGraph + "/" + markerCount +
+                ", postSnapEnemyMinimumPlanarSeparation=" +
+                    postSnapEnemyMinimumPlanarSeparation.ToString("F3", CultureInfo.InvariantCulture) + "m" +
+                ", inactiveMarkersIncluded=true, rvoActive=true" +
+                ", astarServiceSceneHandle=" + astarServiceSceneHandle);
         }
         catch (Exception ex)
         {
-            log?.LogError("Forest navigation graph creation failed: " + ex.GetType().Name + ": " + ex.Message);
-            ReleaseStandaloneNavigationGraph("failed navigation graph creation");
+            ReleaseStandaloneNavigation("failed navigation graph creation");
+            return StandaloneValidationResult.Failure(
+                "navigation validation threw " + ex.GetType().Name + ": " + ex.Message);
         }
     }
 
-    private void ReleaseStandaloneNavigationGraph(string reason)
+    private bool ReleaseStandaloneNavigation(string reason)
     {
-        if (standaloneNavigationGraph == null)
-            return;
+        var residues = new List<string>();
+        bool complete;
         try
         {
-            AstarPath.FindAstarPath();
-            var astar = AstarPath.active;
-            var removed = astar != null && astar.data != null &&
-                          astar.data.RemoveGraph(standaloneNavigationGraph);
-            log?.LogInfo("Forest package navigation graph released: reason=" + reason +
-                         ", removed=" + removed + ".");
+            complete = TryReleaseStandaloneNavigationState(
+                reason,
+                synchronous: false,
+                residues);
         }
         catch (Exception ex)
         {
-            log?.LogWarning("Forest package navigation graph release failed: reason=" + reason +
-                            ", error=" + ex.GetType().Name + ": " + ex.Message);
+            residues.Add("release-state=" + ex.GetType().Name);
+            complete = false;
         }
-        finally
+        if (!complete)
         {
-            standaloneNavigationGraph = null;
+            ScheduleStandaloneNavigationReleaseAudit(reason);
+            log?.LogWarning("Forest navigation release remains pending: reason=" + reason +
+                            ", residues=[" + string.Join(",", residues.Distinct(StringComparer.Ordinal)) + "].");
+        }
+        return complete;
+    }
+
+    private bool TryReleaseStandaloneNavigationState(
+        string reason,
+        bool synchronous,
+        List<string> residues)
+    {
+        NormalizeDisposedStandaloneNavigationObjects();
+        var graphResidues = new List<string>();
+        bool graphReleased = TryReleaseStandaloneNavigationGraph(reason, graphResidues);
+
+        // A map-scoped AstarPath host is ours to retire even when its graph
+        // wrapper refuses removal. Its destruction is allowed to complete on
+        // the next frame, but the graph identity and owner are retained until
+        // a full enumeration proves that no exact-generation survivor exists.
+        if (!graphReleased && standaloneAstarHost != null)
+            RequestStandaloneAstarHostDestruction(synchronous, reason, residues);
+
+        NormalizeDisposedStandaloneNavigationObjects();
+        if (!graphReleased && synchronous)
+        {
+            // DestroyImmediate can remove the owning AstarPath and its graph in
+            // this call. Audit only; never issue a second RemoveGraph here.
+            graphReleased = TryVerifyStandaloneNavigationGraphAbsent(
+                reason + " post-host-destruction audit",
+                graphResidues);
+        }
+
+        if (graphReleased)
+        {
+            RequestStandaloneOwnedRvoDestruction(synchronous, reason, residues);
+            RequestStandaloneAstarHostDestruction(synchronous, reason, residues);
+        }
+
+        NormalizeDisposedStandaloneNavigationObjects();
+        if (!graphReleased)
+            residues.AddRange(graphResidues);
+        bool complete = graphReleased && standaloneAstarHost == null &&
+            ownedStandaloneRvoSimulator == null;
+        if (complete)
+        {
+            standaloneRvoSimulator = null;
+            ClearStandaloneNavigationReleaseAudit();
+        }
+        else
+        {
+            if (!graphReleased)
+                residues.Add("owned-graph-generation-remains");
+            if (standaloneAstarHost != null)
+                residues.Add("owned-astar-host-remains");
+            if (ownedStandaloneRvoSimulator != null)
+                residues.Add("owned-rvo-remains");
+        }
+        return complete;
+    }
+
+    private bool TryReleaseStandaloneNavigationGraph(string reason, List<string> residues)
+    {
+        bool hasRecordedOwnership = standaloneNavigationGraph != null ||
+            !ReferenceEquals(standaloneNavigationOwner, null) ||
+            standaloneNavigationOwnerInstanceId != 0 ||
+            standaloneNavigationGeneration != 0 ||
+            !string.IsNullOrEmpty(standaloneNavigationSemanticName);
+        if (!hasRecordedOwnership)
+            return true;
+        if (standaloneNavigationOwnerInstanceId == 0 ||
+            standaloneNavigationGeneration <= 0 ||
+            string.IsNullOrEmpty(standaloneNavigationSemanticName))
+        {
+            residues.Add("graph-identity-ambiguous");
+            return false;
+        }
+
+        bool exactOwnerSurvivor = false;
+        if (standaloneNavigationRemoveAttemptCount > 0)
+        {
+            if (!TryCountStandaloneOwnedGraphSurvivors(
+                    out int priorSurvivorCount,
+                    out exactOwnerSurvivor,
+                    out string priorEnumerationError))
+            {
+                residues.Add("graph-enumeration=" + priorEnumerationError);
+                return false;
+            }
+            if (priorSurvivorCount == 0)
+            {
+                ClearStandaloneNavigationGraphOwnership(reason);
+                return true;
+            }
+        }
+
+        AstarPath exactOwner = standaloneNavigationOwner;
+        bool exactOwnerReferencePresent = !ReferenceEquals(exactOwner, null);
+        bool exactOwnerUnityLive = exactOwnerReferencePresent &&
+            (UnityEngine.Object)exactOwner != null;
+        if (exactOwnerUnityLive)
+        {
+            int liveOwnerInstanceId;
+            bool liveOwnerInstanceIdRead = true;
+            try
+            {
+                liveOwnerInstanceId = exactOwner.GetInstanceID();
+            }
+            catch (Exception ex)
+            {
+                residues.Add("graph-owner-id=" + ex.GetType().Name);
+                liveOwnerInstanceId = 0;
+                liveOwnerInstanceIdRead = false;
+            }
+            if (liveOwnerInstanceIdRead &&
+                liveOwnerInstanceId != standaloneNavigationOwnerInstanceId)
+            {
+                residues.Add("graph-owner-instance-mismatch");
+                return false;
+            }
+            else if (liveOwnerInstanceIdRead && standaloneNavigationGraph != null &&
+                     standaloneNavigationRemoveAttemptCount < 2 &&
+                     (standaloneNavigationRemoveAttemptCount == 0 || exactOwnerSurvivor))
+            {
+                bool removalCallStarted = false;
+                try
+                {
+                    var exactOwnerData = exactOwner.data;
+                    if (exactOwnerData == null)
+                    {
+                        residues.Add("graph-owner-data-unavailable");
+                    }
+                    else
+                    {
+                        standaloneNavigationRemoveAttemptCount++;
+                        removalCallStarted = true;
+                        bool removed = exactOwnerData.RemoveGraph(standaloneNavigationGraph);
+                        log?.LogInfo("Forest package navigation graph removal attempted: reason=" + reason +
+                                     ", owner=" + standaloneNavigationOwnerInstanceId +
+                                     ", generation=" + standaloneNavigationGeneration +
+                                     ", attempt=" + standaloneNavigationRemoveAttemptCount +
+                                     ", removed=" + removed + ".");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // The native call may have removed the graph before it
+                    // threw. Never repeat blindly; enumerate below, and a
+                    // later single retry requires an exact-owner survivor.
+                    residues.Add((removalCallStarted ? "graph-remove=" : "graph-owner-data=") +
+                                 ex.GetType().Name);
+                }
+            }
+        }
+
+        return TryVerifyStandaloneNavigationGraphAbsent(reason, residues);
+    }
+
+    private bool TryCountStandaloneOwnedGraphSurvivors(
+        out int survivorCount,
+        out bool exactOwnerSurvivor,
+        out string error)
+    {
+        survivorCount = 0;
+        exactOwnerSurvivor = false;
+        error = string.Empty;
+        try
+        {
+            bool ownerReferencePresent = !ReferenceEquals(standaloneNavigationOwner, null);
+            bool ownerProvenUnityNull = ownerReferencePresent &&
+                (UnityEngine.Object)standaloneNavigationOwner == null;
+            bool exactOwnerObserved = false;
+            var services = Resources.FindObjectsOfTypeAll<AstarPath>();
+            for (var serviceIndex = 0; serviceIndex < services.Length; serviceIndex++)
+            {
+                var service = services[serviceIndex];
+                if (service == null)
+                    continue;
+                int serviceInstanceId = service.GetInstanceID();
+                if (serviceInstanceId == standaloneNavigationOwnerInstanceId)
+                    exactOwnerObserved = true;
+                var graphs = service.graphs;
+                if (graphs == null)
+                    continue;
+                for (var graphIndex = 0; graphIndex < graphs.Length; graphIndex++)
+                {
+                    var resident = graphs[graphIndex];
+                    if (resident == null)
+                        continue;
+                    bool exactReference = standaloneNavigationGraph != null &&
+                        ReferenceEquals(resident, standaloneNavigationGraph);
+                    bool exactSemanticIdentity = string.Equals(
+                        resident.name,
+                        standaloneNavigationSemanticName,
+                        StringComparison.Ordinal);
+                    if (exactReference || exactSemanticIdentity)
+                    {
+                        survivorCount++;
+                        if (serviceInstanceId == standaloneNavigationOwnerInstanceId)
+                            exactOwnerSurvivor = true;
+                    }
+                }
+            }
+            if (!exactOwnerObserved && !ownerProvenUnityNull)
+            {
+                error = ownerReferencePresent
+                    ? "live-owner-not-enumerated"
+                    : "owner-reference-missing-without-disposal-proof";
+                return false;
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            error = ex.GetType().Name;
+            return false;
         }
     }
 
-    private void ReleaseStandaloneAstarHost(string reason)
+    private bool TryVerifyStandaloneNavigationGraphAbsent(
+        string reason,
+        List<string> residues)
     {
-        if (standaloneAstarHost == null)
+        if (!TryCountStandaloneOwnedGraphSurvivors(
+                out int survivorCount,
+                out _,
+                out string enumerationError))
+        {
+            residues.Add("graph-enumeration=" + enumerationError);
+            return false;
+        }
+        if (survivorCount != 0)
+        {
+            residues.Add("owned-graph-survivors=" + survivorCount);
+            return false;
+        }
+        ClearStandaloneNavigationGraphOwnership(reason);
+        return true;
+    }
+
+    private void ClearStandaloneNavigationGraphOwnership(string reason)
+    {
+        log?.LogInfo("Forest package navigation graph disposition verified: reason=" + reason +
+                     ", owner=" + standaloneNavigationOwnerInstanceId +
+                     ", generation=" + standaloneNavigationGeneration +
+                     ", exactSurvivors=0.");
+        standaloneNavigationGraph = null;
+        standaloneNavigationOwner = null;
+        standaloneNavigationOwnerInstanceId = 0;
+        standaloneNavigationSemanticName = null;
+        standaloneNavigationGeneration = 0;
+        standaloneNavigationRemoveAttemptCount = 0;
+    }
+
+    private void RequestStandaloneOwnedRvoDestruction(
+        bool synchronous,
+        string reason,
+        List<string> residues)
+    {
+        if (ownedStandaloneRvoSimulator == null)
             return;
         try
         {
-            UnityEngine.Object.Destroy(standaloneAstarHost);
-            log?.LogInfo("Forest package map-scoped AstarPath service released: reason=" + reason + ".");
+            if (standaloneAstarHost != null &&
+                ownedStandaloneRvoSimulator.gameObject == standaloneAstarHost)
+            {
+                return;
+            }
         }
         catch (Exception ex)
         {
-            log?.LogWarning("Forest package AstarPath service release failed: reason=" + reason +
-                            ", error=" + ex.GetType().Name + ": " + ex.Message);
+            residues.Add("owned-rvo-owner=" + ex.GetType().Name);
+            return;
         }
-        finally
+        if (standaloneRvoDestroyRequested && !synchronous)
+            return;
+        try
+        {
+            if (synchronous)
+                UnityEngine.Object.DestroyImmediate(ownedStandaloneRvoSimulator);
+            else
+                UnityEngine.Object.Destroy(ownedStandaloneRvoSimulator);
+            standaloneRvoDestroyRequested = true;
+            log?.LogInfo("Forest owned RVOSimulator destruction requested: reason=" + reason +
+                         ", synchronous=" + synchronous + ".");
+        }
+        catch (Exception ex)
+        {
+            residues.Add("owned-rvo-destroy=" + ex.GetType().Name);
+        }
+    }
+
+    private void RequestStandaloneAstarHostDestruction(
+        bool synchronous,
+        string reason,
+        List<string> residues)
+    {
+        if (standaloneAstarHost == null ||
+            (standaloneAstarHostDestroyRequested && !synchronous))
+        {
+            return;
+        }
+        try
+        {
+            if (synchronous)
+                UnityEngine.Object.DestroyImmediate(standaloneAstarHost);
+            else
+                UnityEngine.Object.Destroy(standaloneAstarHost);
+            standaloneAstarHostDestroyRequested = true;
+            log?.LogInfo("Forest package map-scoped AstarPath destruction requested: reason=" +
+                         reason + ", synchronous=" + synchronous + ".");
+        }
+        catch (Exception ex)
+        {
+            residues.Add("astar-host-destroy=" + ex.GetType().Name);
+        }
+    }
+
+    private void NormalizeDisposedStandaloneNavigationObjects()
+    {
+        if ((UnityEngine.Object)standaloneAstarHost == null)
         {
             standaloneAstarHost = null;
+            standaloneAstarHostDestroyRequested = false;
         }
+        if ((UnityEngine.Object)ownedStandaloneRvoSimulator == null)
+        {
+            ownedStandaloneRvoSimulator = null;
+            standaloneRvoDestroyRequested = false;
+        }
+        if ((UnityEngine.Object)standaloneRvoSimulator == null)
+            standaloneRvoSimulator = null;
+    }
+
+    private void ScheduleStandaloneNavigationReleaseAudit(string reason)
+    {
+        if (standaloneNavigationReleaseAuditDeadlineFrame >= 0)
+            return;
+        if (stopping)
+        {
+            log?.LogError("Forest navigation release cannot schedule a retry while unloading; " +
+                          "restart OPERATOR before changing mods. reason=" + reason + ".");
+            return;
+        }
+        standaloneNavigationReleaseAuditReason = reason;
+        standaloneNavigationReleaseAuditNextFrame = Time.frameCount + 1;
+        standaloneNavigationReleaseAuditDeadlineFrame =
+            Time.frameCount + StandaloneNavigationReleaseAuditFrames;
+        standaloneNavigationReleaseAuditExpired = false;
+    }
+
+    private bool ProcessStandaloneNavigationReleaseAudit()
+    {
+        if (standaloneNavigationReleaseAuditDeadlineFrame < 0)
+            return TryActivatePendingStandaloneReplacement();
+        if (standaloneNavigationReleaseAuditExpired)
+            return false;
+        if (Time.frameCount < standaloneNavigationReleaseAuditNextFrame)
+            return false;
+
+        var residues = new List<string>();
+        bool complete;
+        try
+        {
+            complete = TryReleaseStandaloneNavigationState(
+                standaloneNavigationReleaseAuditReason ?? "bounded release audit",
+                synchronous: false,
+                residues);
+        }
+        catch (Exception ex)
+        {
+            residues.Add("audit-state=" + ex.GetType().Name);
+            complete = false;
+        }
+        if (complete)
+        {
+            return TryActivatePendingStandaloneReplacement();
+        }
+        if (Time.frameCount >= standaloneNavigationReleaseAuditDeadlineFrame)
+        {
+            standaloneNavigationReleaseAuditExpired = true;
+            log?.LogError("Forest navigation release audit expired; replacement remains blocked and " +
+                          "restart OPERATOR is required. reason=" + standaloneNavigationReleaseAuditReason +
+                          ", residues=[" + string.Join(",", residues.Distinct(StringComparer.Ordinal)) + "].");
+            var scene = FindLoadedSceneByHandle(standaloneSceneHandle);
+            if (IsExactStandaloneForestScene(scene))
+            {
+                TryPublishStandaloneRuntimeContractMarker(
+                    scene,
+                    ready: false,
+                    out _);
+            }
+            return false;
+        }
+        standaloneNavigationReleaseAuditNextFrame = Time.frameCount + 1;
+        return false;
+    }
+
+    private void ClearStandaloneNavigationReleaseAudit()
+    {
+        standaloneNavigationReleaseAuditDeadlineFrame = -1;
+        standaloneNavigationReleaseAuditNextFrame = -1;
+        standaloneNavigationReleaseAuditExpired = false;
+        standaloneNavigationReleaseAuditReason = null;
     }
 
     private static Scene FindLoadedSceneByHandle(int handle)
@@ -1372,7 +3067,116 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
         return false;
     }
 
-    private void LogStandaloneWorldContract(Scene scene, GameObject root)
+    private static List<Transform> FindExactSceneTransforms(
+        Scene scene,
+        string exactName)
+    {
+        var matches = new List<Transform>();
+        if (!scene.IsValid() || !scene.isLoaded || string.IsNullOrEmpty(exactName))
+            return matches;
+        foreach (var root in scene.GetRootGameObjects())
+        {
+            if (root == null)
+                continue;
+            foreach (var candidate in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (candidate != null &&
+                    string.Equals(candidate.name, exactName, StringComparison.Ordinal))
+                {
+                    matches.Add(candidate);
+                }
+            }
+        }
+        return matches;
+    }
+
+    private bool TryPublishStandaloneRuntimeContractMarker(
+        Scene scene,
+        bool ready,
+        out string error)
+    {
+        error = string.Empty;
+        if (!IsExactStandaloneForestScene(scene))
+        {
+            error = "marker owner was not the exact declared scene path '" +
+                StandaloneScenePath + "'";
+            return false;
+        }
+
+        try
+        {
+            var readyMarkers = FindExactSceneTransforms(scene, RuntimeReadyMarkerName);
+            var failureMarkers = FindExactSceneTransforms(scene, RuntimeFailureMarkerName);
+            var failureWins = ready && failureMarkers.Count != 0;
+            var desiredMarkerName = ready && !failureWins
+                ? RuntimeReadyMarkerName
+                : RuntimeFailureMarkerName;
+
+            // Marker names are the framework-visible contract. Retire every
+            // stale or duplicate instance synchronously before publishing one
+            // new scene-root marker. Renaming is immediate, unlike Destroy,
+            // so the framework can never observe an ambiguous two-marker
+            // transition in this exact scene generation.
+            var retiredIndex = 0;
+            foreach (var stale in readyMarkers.Concat(failureMarkers))
+            {
+                if (stale == null)
+                    continue;
+                stale.name = RetiredRuntimeMarkerPrefix +
+                    retiredIndex.ToString(CultureInfo.InvariantCulture);
+                retiredIndex++;
+            }
+
+            var marker = new GameObject(desiredMarkerName);
+            SceneManager.MoveGameObjectToScene(marker, scene);
+            lifecycleOwnedRuntimeMarkers.Add(marker);
+            var finalReadyCount = FindExactSceneTransforms(
+                scene,
+                RuntimeReadyMarkerName).Count;
+            var finalFailureCount = FindExactSceneTransforms(
+                scene,
+                RuntimeFailureMarkerName).Count;
+            var exactTerminalMarker = ready && !failureWins
+                ? finalReadyCount == 1 && finalFailureCount == 0
+                : finalReadyCount == 0 && finalFailureCount == 1;
+            if (!exactTerminalMarker)
+            {
+                error = "terminal marker verification was ambiguous: ready=" +
+                    finalReadyCount + ", failure=" + finalFailureCount;
+                return false;
+            }
+            if (failureWins)
+            {
+                error = "a pre-existing failure marker won over requested readiness";
+                return false;
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            error = ex.GetType().Name + ": " + ex.Message;
+            return false;
+        }
+    }
+
+    private StandaloneValidationResult ValidateStandaloneWorldContract(
+        Scene scene,
+        GameObject root)
+    {
+        try
+        {
+            return EvaluateStandaloneWorldContract(scene, root);
+        }
+        catch (Exception ex)
+        {
+            return StandaloneValidationResult.Failure(
+                "world validation threw " + ex.GetType().Name + ": " + ex.Message);
+        }
+    }
+
+    private StandaloneValidationResult EvaluateStandaloneWorldContract(
+        Scene scene,
+        GameObject root)
     {
         var renderers = root.GetComponentsInChildren<Renderer>(true);
         var activeRenderers = renderers.Where(renderer => renderer != null && renderer.enabled &&
@@ -1397,16 +3201,22 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
             .ToArray();
         var terrain = root.GetComponentInChildren<Terrain>(true);
         var allTransforms = root.GetComponentsInChildren<Transform>(true);
-        var enemyMarkers = allTransforms
-            .Where(marker => marker != null && marker.name.StartsWith("PVE_EnemySpawn_", StringComparison.OrdinalIgnoreCase))
+        var authoredPveMarkers = GetAuthoredPveMarkers(root);
+        var enemyMarkers = authoredPveMarkers
+            .Where(marker => marker.name.StartsWith("PVE_EnemySpawn_", StringComparison.OrdinalIgnoreCase))
             .ToArray();
-        var hvtMarkers = allTransforms
-            .Where(marker => marker != null && marker.name.StartsWith("PVE_HVTSpawn_", StringComparison.OrdinalIgnoreCase))
+        var hvtMarkers = authoredPveMarkers
+            .Where(marker => marker.name.StartsWith("PVE_HVTSpawn_", StringComparison.OrdinalIgnoreCase))
             .ToArray();
+        var enemyMarkerSpacingValid =
+            TryValidateOrdinaryEnemyMarkerSpacing(
+                enemyMarkers,
+                out float postSnapEnemyMinimumPlanarSeparation,
+                out string enemyMarkerSpacingFailure);
         var quarantinedPveMarkers = allTransforms
             .Where(marker => marker != null && marker.name.StartsWith("INVALID_OUTSIDE_PLAYABLE_PVE_", StringComparison.OrdinalIgnoreCase))
             .ToArray();
-        var allPveMarkers = enemyMarkers.Concat(hvtMarkers).Concat(quarantinedPveMarkers).ToArray();
+        var allPveMarkers = authoredPveMarkers.Concat(quarantinedPveMarkers).ToArray();
         var fullCrownPlayablePines = allTransforms
             .Where(candidate => candidate != null &&
                 candidate.name.StartsWith("NATIVE_TREE_", StringComparison.OrdinalIgnoreCase) &&
@@ -1451,14 +3261,77 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
         var pveMarkersOnGraph = astar == null
             ? 0
             : allPveMarkers.Count(marker => astar.IsPointOnNavmesh(marker.position));
-        var valid = activeRenderers.Length >= 1000 && portableShaderRenderers == 0 &&
-            colliders.Length > 0 && enemyMarkers.Length == ForestEnemyMarkerCount &&
-            hvtMarkers.Length == ForestHvtMarkerCount && quarantinedPveMarkers.Length == 0 &&
-            pveMarkersInsidePlayableBounds == allPveMarkers.Length &&
-            groundedPveMarkers == allPveMarkers.Length &&
-            fullCrownPlayablePines.Length == 36 && invalidFullCrownPines == 0 &&
-            legacyBarePines.Length == 0 &&
-            graphCount > 0 && pveMarkersOnGraph == allPveMarkers.Length;
+        var ownedGraphCount = 0;
+        if (astar != null && astar.graphs != null)
+        {
+            for (var graphIndex = 0; graphIndex < astar.graphs.Length; graphIndex++)
+            {
+                var residentGraph = astar.graphs[graphIndex];
+                if (residentGraph != null && standaloneNavigationGraph != null &&
+                    string.Equals(
+                        residentGraph.name,
+                        standaloneNavigationGraph.name,
+                        StringComparison.Ordinal))
+                {
+                    ownedGraphCount++;
+                }
+            }
+        }
+        var terrainCollider = terrain == null
+            ? null
+            : terrain.GetComponent<TerrainCollider>();
+        var rvoActive = standaloneRvoSimulator != null &&
+            standaloneRvoSimulator.isActiveAndEnabled;
+        var astarServiceSceneHandle = astar == null || astar.gameObject == null
+            ? 0
+            : (int)astar.gameObject.scene.handle;
+        var failures = new List<string>();
+        if (!IsExactStandaloneForestScene(scene))
+            failures.Add("scenePathMismatch");
+        if (root == null || root.scene.handle != scene.handle ||
+            !string.Equals(root.name, MapRootName, StringComparison.Ordinal))
+        {
+            failures.Add("worldRootOwnershipMismatch");
+        }
+        if (terrain == null || terrain.terrainData == null || terrainCollider == null ||
+            terrainCollider.terrainData != terrain.terrainData)
+        {
+            failures.Add("terrainCollisionMismatch");
+        }
+        if (activeRenderers.Length < 1000)
+            failures.Add("activeRenderers=" + activeRenderers.Length);
+        if (portableShaderRenderers != 0)
+            failures.Add("portableOrErrorShaders=" + portableShaderRenderers);
+        if (colliders.Length == 0)
+            failures.Add("activeColliders=0");
+        if (enemyMarkers.Length != ForestEnemyMarkerCount)
+            failures.Add("enemyMarkers=" + enemyMarkers.Length);
+        if (hvtMarkers.Length != ForestHvtMarkerCount)
+            failures.Add("hvtMarkers=" + hvtMarkers.Length);
+        if (!enemyMarkerSpacingValid)
+            failures.Add("enemyMarkerSpacing=" + enemyMarkerSpacingFailure);
+        if (quarantinedPveMarkers.Length != 0)
+            failures.Add("quarantinedMarkers=" + quarantinedPveMarkers.Length);
+        if (pveMarkersInsidePlayableBounds != allPveMarkers.Length)
+        {
+            failures.Add("markersInBounds=" + pveMarkersInsidePlayableBounds +
+                "/" + allPveMarkers.Length);
+        }
+        if (groundedPveMarkers != allPveMarkers.Length)
+            failures.Add("groundedMarkers=" + groundedPveMarkers + "/" + allPveMarkers.Length);
+        if (fullCrownPlayablePines.Length != 36)
+            failures.Add("fullCrownPines=" + fullCrownPlayablePines.Length);
+        if (invalidFullCrownPines != 0)
+            failures.Add("invalidFullCrownPines=" + invalidFullCrownPines);
+        if (legacyBarePines.Length != 0)
+            failures.Add("legacyBarePines=" + legacyBarePines.Length);
+        if (standaloneNavigationGraph == null || ownedGraphCount != 1)
+            failures.Add("ownedAstarGraphs=" + ownedGraphCount);
+        if (!rvoActive)
+            failures.Add("rvoInactive");
+        if (pveMarkersOnGraph != allPveMarkers.Length)
+            failures.Add("markersOnGraph=" + pveMarkersOnGraph + "/" + allPveMarkers.Length);
+        var valid = failures.Count == 0;
         var message = "Forest package world contract: valid=" + valid +
                       ", scene=" + scene.path +
                       ", transforms=" + root.GetComponentsInChildren<Transform>(true).Length +
@@ -1469,14 +3342,22 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
                       ", groundedPveMarkers=" + groundedPveMarkers + "/" + allPveMarkers.Length +
                       ", pveMarkersInsidePlayableBounds=" + pveMarkersInsidePlayableBounds + "/" + allPveMarkers.Length +
                       ", enemyMarkers=" + enemyMarkers.Length +
+                      ", postSnapEnemyMinimumPlanarSeparation=" +
+                          postSnapEnemyMinimumPlanarSeparation.ToString("F3", CultureInfo.InvariantCulture) + "m" +
                       ", hvtMarkers=" + hvtMarkers.Length +
                       ", quarantinedPveMarkers=" + quarantinedPveMarkers.Length +
                       ", fullCrownPlayablePines=" + fullCrownPlayablePines.Length +
                       ", invalidFullCrownPines=" + invalidFullCrownPines +
                       ", legacyBarePines=" + legacyBarePines.Length +
                       ", astarGraphs=" + graphCount +
+                      ", ownedAstarGraphs=" + ownedGraphCount +
+                      ", astarServiceSceneHandle=" + astarServiceSceneHandle +
+                      ", rvoActive=" + rvoActive +
                       ", pveMarkersOnGraph=" + pveMarkersOnGraph + "/" + allPveMarkers.Length +
-                      ", shaders=[" + string.Join(",", shaderCounts) + "].";
+                      ", shaders=[" + string.Join(",", shaderCounts) + "]" +
+                      (failures.Count == 0
+                          ? "."
+                          : ", failures=[" + string.Join(",", failures) + "].");
         if (valid)
             log?.LogInfo(message);
         else
@@ -1485,6 +3366,18 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
             log?.LogError("Forest PVE navigation contract is incomplete: authored enemy/HVT markers are grounded by physics but are not covered by a resident A* graph.");
         if (allPveMarkers.Length > 0 && pveMarkersInsidePlayableBounds != allPveMarkers.Length)
             log?.LogError("Forest PVE containment contract failed: one or more enemy/HVT markers are outside the bullet-blocking playable wall clearance and were quarantined from the generic operation adapter.");
+        if (!valid)
+        {
+            return StandaloneValidationResult.Failure(
+                "world validation failed [" + string.Join(",", failures) + "]");
+        }
+        return StandaloneValidationResult.Success(
+            "renderers=" + activeRenderers.Length +
+            ", colliders=" + colliders.Length +
+            ", markersOnGraph=" + pveMarkersOnGraph + "/" + allPveMarkers.Length +
+            ", postSnapEnemyMinimumPlanarSeparation=" +
+                postSnapEnemyMinimumPlanarSeparation.ToString("F3", CultureInfo.InvariantCulture) + "m" +
+            ", inactiveMarkersIncluded=true");
     }
 
     private static bool IsInsideForestPlayableBounds(
@@ -1513,6 +3406,8 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
 
     private void PrepareGameModeSpawnPath(string source, Scene preferredScene)
     {
+        if (IsFrameworkOwnedStandaloneGeneration())
+            return;
         // This method is called from the game's own scene and game-mode spawn
         // methods. It intentionally performs no scene load, no operation
         // launch, and no network-object creation. Its sole job is to ensure
@@ -1569,6 +3464,8 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
 
     private bool AllowInfiltrationServerAllPlayersLoadedInstance()
     {
+        if (IsFrameworkOwnedStandaloneGeneration())
+            return true;
         if (releasingForestPveAllPlayersLoaded)
             return true;
         if (!ShouldUseForestForCurrentOperation() || !IsPveModeEnabled())
@@ -1595,6 +3492,8 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
 
     private bool AllowNativeRaidSpawnInstance()
     {
+        if (IsFrameworkOwnedStandaloneGeneration())
+            return true;
         if (!ShouldUseForestForCurrentOperation() || !IsPveModeEnabled())
             return true;
         if (nativeRaidForestSpawnInvocation)
@@ -2376,6 +4275,7 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
             return;
         }
         mapLoadInProgress = false;
+        ownedLegacyMapRoot = mapRoot;
         forestGameplayReady = false;
         mapRoot.name = MapRootName;
         privateBoulderViewsCaptured = false;
@@ -2457,6 +4357,11 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
                 terrainSurfaceAuditNextFrame = Time.frameCount + ForestTerrainSurfaceAuditSettleFrames;
             QueueAstarRefresh(mapRoot.transform);
             forestGameplayReady = true;
+            // The standalone package scene owns the stricter deterministic
+            // navigation/world gate and must be the only publisher there.
+            // Retain this marker only for the legacy prefab replacement path.
+            if (!IsExactStandaloneForestScene(mapDestinationScene))
+                PublishRuntimeContractMarker(mapRoot, RuntimeReadyMarkerName);
             if (IsPveModeEnabled())
             {
                 PrepareNativeRaidManagerForForest(mapRoot.transform, requestSpawn: false);
@@ -2489,19 +4394,62 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
         catch (Exception ex)
         {
             log.LogError("Forest post-load setup failed; the stock PVP scene remains available: " + ex);
+            FailMapLoad();
         }
     }
 
-    private void ConfigureForestVegetationVisionBlockers(Transform forestRoot)
+    private void PublishRuntimeContractMarker(
+        GameObject owner,
+        string markerName)
+    {
+        if (owner == null || string.IsNullOrEmpty(markerName) ||
+            owner.transform.Find(markerName) != null)
+        {
+            return;
+        }
+
+        var marker = new GameObject(markerName);
+        marker.transform.SetParent(owner.transform, false);
+        lifecycleOwnedRuntimeMarkers.Add(marker);
+    }
+
+    private void PublishRuntimeContractMarker(
+        Scene ownerScene,
+        string markerName)
+    {
+        if (!ownerScene.IsValid() || !ownerScene.isLoaded ||
+            string.IsNullOrEmpty(markerName))
+        {
+            return;
+        }
+
+        foreach (var root in ownerScene.GetRootGameObjects())
+        {
+            foreach (var node in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (node != null &&
+                    string.Equals(node.name, markerName, StringComparison.Ordinal))
+                {
+                    return;
+                }
+            }
+        }
+
+        var marker = new GameObject(markerName);
+        SceneManager.MoveGameObjectToScene(marker, ownerScene);
+        lifecycleOwnedRuntimeMarkers.Add(marker);
+    }
+
+    private bool ConfigureForestVegetationVisionBlockers(Transform forestRoot)
     {
         if (forestRoot == null)
-            return;
+            return false;
 
         var visionBlockLayer = LayerMask.NameToLayer("AI_VisionBlock");
         if (visionBlockLayer < 0)
         {
             log?.LogWarning("Forest vegetation sight cover was not enabled because OPERATOR exposes no AI_VisionBlock layer.");
-            return;
+            return false;
         }
 
         var authored = 0;
@@ -2513,7 +4461,7 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
                 node.gameObject.layer != visionBlockLayer)
                 continue;
 
-            var collider = node.GetComponent<Collider>();
+            var collider = node.GetComponent<CapsuleCollider>();
             if (collider == null)
                 continue;
 
@@ -2534,12 +4482,11 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
         {
             Physics.SyncTransforms();
             log?.LogInfo(
-                $"Forest vegetation sight cover enabled: authored={authored}, activeInPlayableHierarchy={active}, layer={visionBlockLayer}:AI_VisionBlock.");
+                $"Forest vegetation sight cover enabled: authored={authored}, activeInForestHierarchy={active}, expected={ForestExpectedVegetationSightBlockers}, layer={visionBlockLayer}:AI_VisionBlock.");
+            return authored == ForestExpectedVegetationSightBlockers && active == authored;
         }
-        else
-        {
-            log?.LogWarning("Forest vegetation contains no authored AI Collider children to enable.");
-        }
+        log?.LogWarning("Forest vegetation contains no authored AI Collider children to enable.");
+        return false;
     }
 
     private void LogMapPlacementDiagnostics(GameObject root, Scene destination)
@@ -3869,6 +5816,25 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
 
     private void FailMapLoad()
     {
+        var failureScene = mapDestinationScene;
+        if (!failureScene.IsValid() || !failureScene.isLoaded)
+            failureScene = FindLoadedTemplateScene();
+        if (IsExactStandaloneForestScene(failureScene))
+        {
+            if (!TryPublishStandaloneRuntimeContractMarker(
+                    failureScene,
+                    ready: false,
+                    out string exactFailureMarkerError))
+            {
+                log?.LogError(
+                    "Forest legacy failure path could not normalize the exact package-scene failure marker: " +
+                    exactFailureMarkerError + ".");
+            }
+        }
+        else if (failureScene.IsValid() && failureScene.isLoaded)
+            PublishRuntimeContractMarker(failureScene, RuntimeFailureMarkerName);
+        else if (mapRoot != null)
+            PublishRuntimeContractMarker(mapRoot, RuntimeFailureMarkerName);
         CancelForestPrefabPrefetch("map load failure");
         CancelNativeForestBuild(unloadSourceScene: true);
         nativeForestRequestQueued = false;
@@ -4318,10 +6284,10 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
                             originalName + "[fallback=" + DescribeNativeMaterialContract(source) +
                             ",source=" + DescribeNativeMaterialContract(template) + "]");
                     }
-                    clone = new Material(template)
+                    clone = OwnRuntimeMaterial(new Material(template)
                     {
                         name = "MOD_NATIVE_TEMPLATE_" + template.name
-                    };
+                    });
                     clonedByTemplate[templateId] = clone;
                 }
                 if (materials[index] == clone)
@@ -5471,6 +7437,13 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
         catch (Exception ex) { log.LogWarning("Could not unload native source scene " + sourceScene.name + ": " + ex.Message); }
     }
 
+    private Material OwnRuntimeMaterial(Material material)
+    {
+        if (material != null)
+            lifecycleOwnedRuntimeMaterials[material.GetInstanceID()] = material;
+        return material;
+    }
+
     private void RepairBundleMaterials(GameObject instance)
     {
         // The bundle is authored outside OPERATOR's installed project, so its
@@ -5512,7 +7485,8 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
                     var shader = source.shader == null ? null : Shader.Find(source.shader.name);
                     var nativeShader = FindNativeMaterialShader(source);
                     var materialShader = nativeShader ?? fallback ?? shader;
-                    material = materialShader == null ? new Material(source) : new Material(materialShader);
+                    material = OwnRuntimeMaterial(
+                        materialShader == null ? new Material(source) : new Material(materialShader));
                     if (nativeShader != null)
                         nativeShaderMaterials++;
                     CopyBundleMaterialProperties(source, material);
@@ -6108,10 +8082,10 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
             {
                 try
                 {
-                    material = new Material(sourceTemplate)
+                    material = OwnRuntimeMaterial(new Material(sourceTemplate)
                     {
                         name = "MOD_NATIVE_TERRAIN_TEMPLATE_" + terrain.name
-                    };
+                    });
                     material.shader = shader;
                 }
                 catch (Exception ex)
@@ -6124,10 +8098,10 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
             }
             if (material == null)
             {
-                material = new Material(shader)
+                material = OwnRuntimeMaterial(new Material(shader)
                 {
                     name = "MOD_NATIVE_TERRAIN_TEMPLATE_" + terrain.name
-                };
+                });
             }
             var maskBackedHeightBlend = HasCompleteTerrainLayerMaskContract(terrain.terrainData);
             ConfigureNativeTerrainMaterialState(material, maskBackedHeightBlend);
@@ -6730,10 +8704,10 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
                     // CopyPropertiesFromMaterial performs the transfer after
                     // the destination property layout is the live BotD/HDRP
                     // layout, retaining hidden Shader Graph inputs as well.
-                    var live = new Material(shader)
+                    var live = OwnRuntimeMaterial(new Material(shader)
                     {
                         name = "MOD_NATIVE_LIBRARY_" + raw.name
-                    };
+                    });
                     // Imported custom OPERATOR materials become
                     // Hidden/InternalErrorShader inside an external Unity
                     // project. Copying that error material into a live BotD
@@ -9264,6 +11238,8 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
 
     private void ProcessPveMode()
     {
+        if (IsFrameworkOwnedStandaloneGeneration())
+            return;
         if (!IsPveModeEnabled() || !pveSetupQueued || mapRoot == null)
             return;
 
@@ -9551,7 +11527,7 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
             var modeType = AccessTools.TypeByName("OperationsManager+GameMode");
             object pveMode = null;
             if (modeType != null && modeType.IsEnum)
-                pveMode = Enum.Parse(modeType, "PVE_HVTKILL", ignoreCase: true);
+                pveMode = Enum.Parse(modeType, "StandardPVE", ignoreCase: true);
             if (pveMode != null)
             {
                 TryWriteReflectedMember(operationsType, singleton, "CurrentGameMode", pveMode);
@@ -9560,7 +11536,7 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
             TryWriteReflectedMember(operationsType, singleton, "IsPVP", false);
             TryWriteReflectedMember(operationsType, singleton, "HVTSpawnIsRandom", true);
             AccessTools.Method(operationsType, "AssignTeamsPVE", Type.EmptyTypes)?.Invoke(singleton, null);
-            log?.LogInfo("Native forest PvE set OperationsManager to PVE_HVTKILL and assigned all joined operators to the PvE team.");
+            log?.LogInfo("Native forest PvE set OperationsManager to StandardPVE and assigned all joined operators to the PvE team.");
         }
         catch (Exception ex)
         {
@@ -10756,7 +12732,7 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
                            AccessTools.TypeByName("OperationsManager/GameMode");
             if (modeType == null)
                 throw new TypeLoadException("OperationsManager.GameMode");
-            var modeName = moddedOperationPve ? "PVE_HVTKILL" : "StandardPVP";
+            var modeName = moddedOperationPve ? "StandardPVE" : "StandardPVP";
             var modeValue = Enum.Parse(modeType, modeName, ignoreCase: true);
             var hostSceneName = GetModdedForestHostSceneName(moddedOperationPve);
             PrepareNativeModdedOperationLaunch(operationsType, singleton, modeValue, hostSceneName);
@@ -11103,6 +13079,8 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
 
     private void ProcessPreMapSpawnSafety()
     {
+        if (IsFrameworkOwnedStandaloneGeneration())
+            return;
         // The primary fix is to move the Office's source marker transforms
         // before OPERATOR creates the player. This second, short-lived guard
         // covers the observed direct-network-root path that bypasses
@@ -11195,6 +13173,8 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
 
     private void RewritePlayerSpawnPosition(ref Vector3 position, ref Quaternion rotation)
     {
+        if (IsFrameworkOwnedStandaloneGeneration())
+            return;
         if (!applied || mapRoot == null || !mapDestinationScene.IsValid() || !mapDestinationScene.isLoaded)
         {
             // Before the bundle exists, the original Office's spawn vectors are
@@ -11263,6 +13243,8 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
 
     private void RewriteSelectedSpawnTransform(ref Transform selectedSpawn)
     {
+        if (IsFrameworkOwnedStandaloneGeneration())
+            return;
         if (!applied || mapRoot == null || !mapDestinationScene.IsValid() || !mapDestinationScene.isLoaded)
         {
             var template = FindLoadedTemplateScene();
@@ -11414,6 +13396,8 @@ public sealed class OperatorUkrainianForestPlugin : BasePlugin
 
     private void ProcessSpawnSafetyRepair()
     {
+        if (IsFrameworkOwnedStandaloneGeneration())
+            return;
         if (spawnSafetyFramesRemaining <= 0 || mapRoot == null || !mapDestinationScene.IsValid() || !mapDestinationScene.isLoaded)
             return;
         MaintainSpawnGroundHold();

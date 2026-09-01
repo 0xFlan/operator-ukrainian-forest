@@ -37,6 +37,11 @@ EXPECTED_DIRECT_BOULDERS = 14
 EXPECTED_DIRECT_SANDBAGS = 3
 EXPECTED_PERIMETER_TREES = 180
 EXPECTED_PERIMETER_BUSHES = 156
+EXPECTED_PVE_ENEMY_CANDIDATES = 240
+EXPECTED_PVE_HVT_CANDIDATES = 4
+EXPECTED_PVE_MIN_ENEMIES = 10
+EXPECTED_PVE_MAX_ENEMIES = 60
+EXPECTED_PVE_MINIMUM_PLANAR_SEPARATION_METERS = 2.0
 EXPECTED_SURFACE_RENDERERS = ("NATIVE_Ground_HillyTerrain", "NATIVE_Exterior_ForestedFoothills")
 EXPECTED_RENDER_TERRAIN_TEXTURE_DIMENSIONS = {
     "UkrainianForest_ExpandedTerrainBlend": (2048, 4096),
@@ -63,8 +68,27 @@ PINE_MATERIAL_DIRECTORY = ROOT / "source" / "runtime_bundle_project" / "Assets" 
 PINE_NEEDLE_TEXTURE_META = ROOT / "source" / "runtime_bundle_project" / "Assets" / "OperatorNativeAssets" / "UkrainianPineCandidate" / "Source" / "Pine_leaves_4K.png.meta"
 PINE_RAW_MATERIAL_SOURCE_DIRECTORY = ROOT / "source" / "runtime_bundle_project" / "Assets" / "OperatorNativeAssets" / "UkrainianPineCandidate" / "Source"
 RUNTIME_PROXY_DIRECTORY = ROOT / "source" / "runtime_bundle_project" / "Assets" / "Maps" / "UkrainianForest" / "Materials" / "RuntimeSafeNative"
-RUNTIME_SOURCE = ROOT / "source" / "runtime" / "OperatorUkrainianForestPlugin.cs"
+_RUNTIME_SOURCE_CANDIDATES = (
+    ROOT
+    / "_public_release"
+    / "operator-ukrainian-forest"
+    / "source"
+    / "runtime"
+    / "OperatorUkrainianForestPlugin.cs",
+    ROOT / "source" / "runtime" / "OperatorUkrainianForestPlugin.cs",
+)
+RUNTIME_SOURCE = next(
+    (path for path in _RUNTIME_SOURCE_CANDIDATES if path.is_file()),
+    _RUNTIME_SOURCE_CANDIDATES[-1],
+)
+PACKAGE_MANIFEST = ROOT / "source" / "operator_map_packages" / "community.ukrainian-forest" / "operator-map-package.json"
 _MODDED_OPERATIONS_SOURCE_CANDIDATES = (
+    ROOT
+    / "_public_release"
+    / "operator-modded-operations"
+    / "src"
+    / "OperatorModdedOperations"
+    / "CerberusNativeTabFix.cs",
     ROOT / "source" / "runtime_native_tab_fix" / "CerberusNativeTabFix.cs",
     ROOT.parent
     / "operator-modded-operations"
@@ -213,11 +237,25 @@ REQUIRED_PINE_MATERIAL_BUILDER_SOURCE_FRAGMENTS = (
 # without adding player/character collision or touching a vanilla scene.
 REQUIRED_FOREST_VEGETATION_SIGHT_SOURCE_FRAGMENTS = (
     "ConfigureForestVegetationVisionBlockers(mapRoot.transform);",
+    "ForestPlayableBarberrySightBlockers = 79",
+    "ForestPerimeterBarberrySightBlockers = 104",
     'LayerMask.NameToLayer("AI_VisionBlock")',
     '!node.name.Equals("AI Collider", StringComparison.OrdinalIgnoreCase)',
     "collider.isTrigger = true;",
     "node.gameObject.SetActive(true);",
     "Forest vegetation sight cover enabled:",
+    "ForestExpectedVegetationSightBlockers",
+)
+REQUIRED_PVE_AI_PROFILE_FRAMEWORK_SOURCE_FRAGMENTS = (
+    "operation.Operation.PveAiProfile",
+    "ConfigureStandaloneBotDetails(details, pveAiProfile);",
+    "details.DetectionRange = profile?.DetectionRangeMeters ?? 72f;",
+    "details.FOV = profile?.FieldOfViewDegrees ?? 105f;",
+    "details.maxEffectiveRange = profile?.MaximumEffectiveRangeMeters ?? 90f;",
+    "details.WanderDistance = profile?.WanderDistanceMeters ?? 18;",
+    "details.useComms = profile?.UseComms ?? true;",
+    "details.DoesCounterSuppression = profile?.CounterSuppression ?? true;",
+    "FormatPveAiProfile(pveAiProfile)",
 )
 # Static guard for the concrete OPERATOR spawn path. The scene callback must
 # run before GameManager consumes PVP Office's cached marker positions, and
@@ -546,18 +584,16 @@ REQUIRED_STANDALONE_LIFECYCLE_SOURCE_FRAGMENTS = (
     "InvokeGeneratedServerPlayerSpawnBody(player);",
     "StandalonePveGameModeAssetId = 0x4D4F5001",
     "StandalonePvpGameModeAssetId = 0x4D4F5002",
-    "NetworkClient.RegisterPrefab(",
     "prefabs.Remove(operation.BootstrapAssetId);",
     "NetworkClient.UnregisterSpawnHandler(operation.BootstrapAssetId);",
-    "prefabs.Remove(bootstrapAssetId);",
     "TryAdoptNetworkSpawnedGameMode(operation, gameMode)",
     "NetworkServer.Spawn(",
     "GameManager.instance.SetNVGColor(0);",
     "exposure.limitMin.Override(night ? 5.0652819f : 8.5f);",
     "exposure.limitMax.Override(night ? 9.3485708f : 11f);",
-    "sun.colorTemperature = night ? 9754f : 5500f;",
-    "sun.intensity = night ? 40f : 30000f;",
-    "sun.bounceIntensity = night ? 1f : 5f;",
+    "sun.colorTemperature = night ? 9754f : (arcticOvercast ? 6500f : 5500f);",
+    "sun.intensity = night ? 40f : (arcticOvercast ? 65000f : 30000f);",
+    "sun.bounceIntensity = night ? 1f : (arcticOvercast ? 2f : 5f);",
     "bloom.intensity.Override(night ? 0.3f : 0.03f);",
     "lensFlare.intensity.Override(night ? 1f : 0.5f);",
     'night ? "PVP-map night" : "PVP Woods Warehouse day"',
@@ -571,11 +607,18 @@ REQUIRED_PLAYABLE_PVE_RUNTIME_SOURCE_FRAGMENTS = (
     "ForestPlayableBoundaryLength = ForestPlayableMaximumZ - ForestPlayableMinimumZ",
     "ForestPveMarkerBoundaryClearance = 2f",
     "graph.SetDimensions(width, depth, nodeSize);",
-    "IsInsideForestPlayableBounds(marker.position, terrain, ForestPveMarkerBoundaryClearance)",
+    "IsInsideForestPlayableBounds(",
     'marker.name = "INVALID_OUTSIDE_PLAYABLE_" + originalName;',
     "pveMarkersInsidePlayableBounds",
-    "fullCrownPlayablePines.Length == 36",
-    "legacyBarePines.Length == 0",
+    "fullCrownPlayablePines.Length != 36",
+    "legacyBarePines.Length != 0",
+    "ForestEnemyMarkerCount = 240",
+    "ForestEnemyMarkerMinimumPlanarSeparation = 2f",
+    "TryValidateOrdinaryEnemyMarkerSpacing",
+    "TryResolveWalkableMarkerPosition",
+    "reservedEnemyPositions",
+    "reassignedEnemyMarkerCount",
+    "postSnapEnemyMinimumPlanarSeparation",
 )
 REQUIRED_TERRAIN_SEAM_BUILDER_SOURCE_FRAGMENTS = (
     "TerrainVisualApronX = 12f",
@@ -595,12 +638,20 @@ REQUIRED_TERRAIN_SEAM_BUILDER_SOURCE_FRAGMENTS = (
 )
 REQUIRED_PLAYABLE_PVE_BUILDER_SOURCE_FRAGMENTS = (
     "PveMarkerBoundaryClearance = 2f",
-    "new Vector2(-24f, 94f)",
-    "new Vector2(-11f, 107f)",
+    "PveEnemySelectableMaximum = 60",
+    "PveEnemyMarkerColumns = 20",
+    "PveEnemyMarkerRows = 12",
+    "PveEnemyMarkerMinimumPlanarSeparation = 2f",
+    "AddStandalonePveEnemyMarkerSet(mapRoot)",
+    "ValidatePveEnemyMarkerSet(mapRoot.transform)",
     "new Vector2(20f, 109f)",
     "IsInsidePveMarkerFootprint(x, z)",
     "FullCrownPine10PrefabPath",
     "FullCrownPine11PrefabPath",
+    "DirectBarberryVisionBlockerCount = 79",
+    "PerimeterBarberryVisionBlockerCount = 104",
+    "ExpectedNativeVegetationVisionBlockerCount",
+    '"nativeBarberryVisionBlockers="',
 )
 # TerrainBRG is the official terrain vegetation route, but this project keeps
 # its first detail-prototype conversion behind an explicit private flag until
@@ -674,9 +725,28 @@ def material_texture_guid(text: str, *properties: str) -> str | None:
     return None
 
 
+def extract_csharp_method(text: str, signature: str) -> str | None:
+    start = text.find(signature)
+    if start < 0:
+        return None
+    opening = text.find("{", start + len(signature))
+    if opening < 0:
+        return None
+    depth = 0
+    for index in range(opening, len(text)):
+        character = text[index]
+        if character == "{":
+            depth += 1
+        elif character == "}":
+            depth -= 1
+            if depth == 0:
+                return text[start : index + 1]
+    return None
+
+
 def main() -> int:
     errors: list[str] = []
-    for path in (BUNDLE, PREFAB, STANDALONE_SCENE, BUILD_NOTES, TERRAIN_VERIFY_REPORT):
+    for path in (BUNDLE, PREFAB, STANDALONE_SCENE, BUILD_NOTES, TERRAIN_VERIFY_REPORT, PACKAGE_MANIFEST):
         if not path.is_file():
             errors.append(f"missing: {path}")
 
@@ -730,8 +800,14 @@ def main() -> int:
         errors.append("build notes do not declare the complete pine forensic records and active runtime reconstruction contract")
     if "receives a 0.25m additional embed proven necessary by the player camera" not in build_notes_text:
         errors.append("build notes do not declare the oak-only 0.25m player-camera grounding correction")
-    if "pveEnemy=32; pveHvt=4; Team 1 owns the normal PVE-player side at z<=15; Team 2 owns the PVE-enemy side at z>=80; every PVE marker is authored inside the 70m x 140m bullet-blocking playable wall with 2m clearance" not in build_notes_text:
-        errors.append("build notes do not declare the PVE marker playable-wall containment contract")
+    if "spawnMarkers=289; team=20; ffa=24; pveEnemy=240; pveEnemySelectable=10-60; absoluteEnemyCap=60; pveHvt=4; pveExfil=1" not in build_notes_text:
+        errors.append("build notes do not declare the exact 240-candidate / 60-selectable PVE marker contract")
+    if "every ordinary PVE enemy candidate is terrain-grounded and separated by at least 2m" not in build_notes_text:
+        errors.append("build notes do not declare the ordinary PVE marker grounding/separation contract")
+    if "the 240-candidate pool does not prove that 60 points survive live A* validation" not in build_notes_text:
+        errors.append("build notes do not retain the live A* capacity proof gate")
+    if "the Team 1/PVE insertion area is also the locked StandardPVE extraction area and uses the current-build level16 BoxCollider contract with a 15-second native timer" not in build_notes_text:
+        errors.append("build notes do not declare the PVE extraction native-timer contract")
     if "nativeGroundCover=3600 complete native Grass 3 clumps; deterministic clustered grass/dirt/rock density; 0.36-0.62 source scale; spatialBatches=72 6x12 material-preserving culling cells" not in build_notes_text:
         errors.append("build notes do not declare the denser clustered native ground-cover contract")
     if "nativeRocks=20 complete small Beach Boulder wdpmegm LOD0 instances; open granite mesh excluded" not in build_notes_text:
@@ -762,6 +838,8 @@ def main() -> int:
     playable_pve_builder_source_checks: dict[str, bool] = {}
     terrain_brg_audit_source_checks: dict[str, bool] = {}
     vegetation_sight_source_checks: dict[str, bool] = {}
+    pve_ai_profile_source_checks: dict[str, bool] = {}
+    pve_ai_profile_manifest_checks: dict[str, bool] = {}
     terrain_roundtrip_report: dict[str, str] = {}
     if TERRAIN_VERIFY_REPORT.is_file():
         for raw_line in TERRAIN_VERIFY_REPORT.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -875,6 +953,14 @@ def main() -> int:
                     "Modded Operations no longer contains the required restart/spawn/night contract: "
                     f"{fragment}"
                 )
+        for fragment in REQUIRED_PVE_AI_PROFILE_FRAMEWORK_SOURCE_FRAGMENTS:
+            present = fragment in modded_operations_source_text
+            pve_ai_profile_source_checks[fragment] = present
+            if not present:
+                errors.append(
+                    "Modded Operations no longer consumes the package-owned fixed PVE AI profile: "
+                    f"{fragment}"
+                )
     if not runtime_source_text:
         errors.append(f"missing Forest runtime source: {RUNTIME_SOURCE}")
     else:
@@ -886,6 +972,25 @@ def main() -> int:
                     "runtime no longer contains required Forest vegetation sight-cover fragment: "
                     f"{fragment}"
                 )
+        standalone_method = extract_csharp_method(
+            runtime_source_text,
+            "private void PrepareStandalonePackageScene(Scene scene)",
+        )
+        scoped_call = (
+            standalone_method is not None
+            and "ConfigureForestVegetationVisionBlockers(mapRoot.transform)" in standalone_method
+        )
+        before_ready = (
+            scoped_call
+            and standalone_method.index("ConfigureForestVegetationVisionBlockers(mapRoot.transform)")
+            < standalone_method.index("applied = true;")
+        )
+        vegetation_sight_source_checks["standaloneMethodCall"] = scoped_call
+        vegetation_sight_source_checks["standaloneCallBeforeApplied"] = before_ready
+        if not scoped_call or not before_ready:
+            errors.append(
+                "PrepareStandalonePackageScene must activate Forest AI vegetation sight blockers before applied=true"
+            )
         for fragment in REQUIRED_SPAWN_HANDOFF_SOURCE_FRAGMENTS:
             present = fragment in runtime_source_text
             spawn_handoff_source_checks[fragment] = present
@@ -986,6 +1091,37 @@ def main() -> int:
                     "runtime no longer contains required opt-in TerrainBRG grass-audit source fragment: "
                     f"{fragment}"
                 )
+    if PACKAGE_MANIFEST.is_file():
+        manifest = json.loads(PACKAGE_MANIFEST.read_text(encoding="utf-8"))
+        operations = [
+            operation
+            for map_definition in manifest.get("maps", [])
+            for operation in map_definition.get("operations", [])
+        ]
+        pve_operations = [operation for operation in operations if operation.get("mode") == "pve"]
+        pvp_operations = [operation for operation in operations if operation.get("mode") == "pvp"]
+        expected_profile = {
+            "id": "dense-forest-balanced-v1",
+            "detectionRangeMeters": 45.0,
+            "fieldOfViewDegrees": 90.0,
+            "maximumEffectiveRangeMeters": -1.0,
+            "wanderDistanceMeters": 38,
+            "useComms": True,
+            "counterSuppression": False,
+        }
+        pve_ai_profile_manifest_checks = {
+            "schemaVersion2": manifest.get("schemaVersion") == 2,
+            "schemaUriV2": manifest.get("$schema") == "https://operator-mod-api.dev/schemas/operator-map-package-v2.json",
+            "onePveOperation": len(pve_operations) == 1,
+            "enemyRange10Through100": len(pve_operations) == 1
+            and pve_operations[0].get("minEnemies") == EXPECTED_PVE_MIN_ENEMIES
+            and pve_operations[0].get("maxEnemies") == EXPECTED_PVE_MAX_ENEMIES,
+            "forestBalancedProfile": len(pve_operations) == 1 and pve_operations[0].get("pveAiProfile") == expected_profile,
+            "pvpOmitsProfile": all("pveAiProfile" not in operation for operation in pvp_operations),
+        }
+        for check, passed in pve_ai_profile_manifest_checks.items():
+            if not passed:
+                errors.append(f"Forest fixed PVE AI profile manifest contract failed: {check}")
     builder_source_text = BUILDER_SOURCE.read_text(encoding="utf-8", errors="replace") if BUILDER_SOURCE.is_file() else ""
     if not builder_source_text:
         errors.append(f"missing Unity terrain builder source for seam validation: {BUILDER_SOURCE}")
@@ -1058,14 +1194,21 @@ def main() -> int:
     marker_names += [f"FFA_Spawn_{i:02d}" for i in list(range(20)) + [22, 23, 24, 25]]
     missing_markers = [name for name in marker_names if name not in prefab_text]
     errors.extend(f"missing prefab marker: {name}" for name in missing_markers)
-    pve_marker_names = [f"PVE_EnemySpawn_{i:02d}" for i in range(32)]
-    pve_marker_names += [f"PVE_HVTSpawn_{i:02d}" for i in range(4)]
+    pve_marker_names = [
+        f"PVE_EnemySpawn_{i:03d}"
+        for i in range(EXPECTED_PVE_ENEMY_CANDIDATES)
+    ]
+    pve_marker_names += [
+        f"PVE_HVTSpawn_{i:02d}"
+        for i in range(EXPECTED_PVE_HVT_CANDIDATES)
+    ]
     missing_pve_markers = [name for name in pve_marker_names if name not in standalone_scene_text]
     errors.extend(f"missing standalone-scene PVE marker: {name}" for name in missing_pve_markers)
-    if "m_Name: PVE_ENEMY_RANGE_10_15" not in standalone_scene_text:
-        errors.append("standalone scene does not declare the package-owned 10-15 PVE enemy range")
-    if "m_Name: PVE_ENEMY_RANGE_20_30" in standalone_scene_text:
-        errors.append("standalone scene still declares the obsolete 20-30 PVE enemy range")
+    if "m_Name: PVE_ENEMY_RANGE_10_60" not in standalone_scene_text:
+        errors.append("standalone scene does not declare the package-owned 10-60 PVE enemy range")
+    for obsolete_range in ("PVE_ENEMY_RANGE_10_15", "PVE_ENEMY_RANGE_20_30", "PVE_ENEMY_RANGE_10_100"):
+        if f"m_Name: {obsolete_range}" in standalone_scene_text:
+            errors.append(f"standalone scene still declares the obsolete {obsolete_range} contract")
     # PrefabUtility serializes names of nested native prefab instances as
     # `m_Modifications` values, whereas generated rock/sandbag objects retain
     # normal GameObject `m_Name` fields.
@@ -1667,6 +1810,8 @@ def main() -> int:
         "fullCrownPineRendererMaterials": full_crown_pine_renderer_materials,
         "nativeNormalBindings": native_normal_bindings,
         "forestVegetationSightRuntimeSourceChecks": vegetation_sight_source_checks,
+        "pveAiProfileFrameworkSourceChecks": pve_ai_profile_source_checks,
+        "pveAiProfileManifestChecks": pve_ai_profile_manifest_checks,
         "playablePveRuntimeSourceChecks": playable_pve_runtime_source_checks,
         "playablePveBuilderSourceChecks": playable_pve_builder_source_checks,
         "spawnHandoffRuntimeSourceChecks": spawn_handoff_source_checks,

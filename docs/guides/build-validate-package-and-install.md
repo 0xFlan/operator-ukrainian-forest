@@ -65,9 +65,10 @@ match.
 ## Live matrix
 
 Test first and second launches at 1100 and 0200. Test single Confirm, player
-spawn, movement, armory return, KIA restart, 10 through 15 PVE enemies,
-reciprocal firearm damage, PVP team sides, pine materials, tree contacts, and
-log errors.
+spawn, movement, armory return, KIA restart, briefing selections at 10 and
+100, exact-100 grounded PVE capacity without truncation, reciprocal firearm
+damage, completion/extraction, restart retention, teardown, PVP team sides,
+pine materials, tree contacts, frame time, memory, and log errors.
 
 
 ## First-time build order

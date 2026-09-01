@@ -1,9 +1,9 @@
 {
-  "$schema": "https://operator-mod-api.dev/schemas/operator-map-package-v1.json",
-  "schemaVersion": 1,
+  "$schema": "https://operator-mod-api.dev/schemas/operator-map-package-v2.json",
+  "schemaVersion": 2,
   "packageId": "community.ukrainian-forest",
   "displayName": "Ukrainian Forest",
-  "version": "0.3.17",
+  "version": "0.3.26",
   "maps": [
     {
       "mapId": "community.ukrainian-forest.ukrainian-forest",
@@ -77,6 +77,15 @@
           }
         ]
       },
+      "runtimeCompanion": {
+        "pluginGuid": "operator.ukrainianforest",
+        "pluginVersion": "0.4.23",
+        "sha256": "4bf99e412bcc2650846c21038abd53a0339dbb898f7c1cbcfdefd48570b3e585",
+        "melonLoaderSha256": "60fb13f69d232aacd7008a3602cf07e5f9310a3a90687cc0de898e1a4009cc61",
+        "runtimeContentId": "21ed37c821547d245c96c1095cd8215ac01d28336862410c8a2b0ffd6997794d",
+        "readyMarkerName": "MODDED_OPERATIONS_RUNTIME_CONTRACT_READY",
+        "failureMarkerName": "MODDED_OPERATIONS_RUNTIME_CONTRACT_FAILED"
+      },
       "operations": [
         {
           "operationId": "community.ukrainian-forest.pvp",
@@ -86,7 +95,7 @@
           "areaOfOperation": "UKRAINE FOREST",
           "sitrep": "Team 1 enters at the northern PVE-player side. Team 2 enters at the southern PVE-enemy side. Use the terrain, tree lines, and dirt lanes to break contact. All players must run the same Forest package build.",
           "minPlayers": 2,
-          "maxPlayers": 16,
+          "maxPlayers": 12,
           "spawnSet": "forest-pvp",
           "infiltrations": [
             {
@@ -94,7 +103,7 @@
               "displayName": "NORTH FOREST EDGE",
               "mapPositionX": 0.5,
               "mapPositionY": 0.2,
-              "maxPlayers": 16
+              "maxPlayers": 12
             }
           ],
           "timeCodes": [
@@ -109,11 +118,20 @@
           "displayOrder": 1,
           "mode": "pve",
           "areaOfOperation": "UKRAINE FOREST",
-          "sitrep": "Operators deploy together on the northern edge of a dense Ukrainian forest. Hostile contacts spawn in southern pockets and search north in small groups. Hold the team together, clear the forest, and reach the extraction route.",
+          "sitrep": "Operators deploy together on the northern edge of a dense Ukrainian forest. Hostile contacts spawn across the southern forest and search north in small groups. Hold the team together, clear the forest, and reach the extraction route.",
           "minPlayers": 1,
           "maxPlayers": 8,
           "minEnemies": 10,
-          "maxEnemies": 15,
+          "maxEnemies": 60,
+          "pveAiProfile": {
+            "id": "dense-forest-balanced-v1",
+            "detectionRangeMeters": 45.0,
+            "fieldOfViewDegrees": 90.0,
+            "maximumEffectiveRangeMeters": -1.0,
+            "wanderDistanceMeters": 38,
+            "useComms": true,
+            "counterSuppression": false
+          },
           "spawnSet": "forest-pve",
           "infiltrations": [
             {
@@ -136,13 +154,13 @@
   "files": [
     {
       "path": "content/operator_ukrainian_forest",
-      "bytes": 630271199,
-      "sha256": "09679986bec2abd40a4fe45d2d4559e645a9c30183d6d2926d0709af18475138"
+      "bytes": 631340591,
+      "sha256": "64de83050b9239043fc2c230ba832474fbaa33b5d991855616ae777814ad63a0"
     },
     {
       "path": "content/operator_ukrainian_forest_scene",
-      "bytes": 17598605,
-      "sha256": "eda200913a03f478c08d70c75d0cadd91d30bfac30d37525ca8e1f5efc40a6fe"
+      "bytes": 17633893,
+      "sha256": "04dc5ac36ef3f0b1d1f1588050102201d1bc6736595e7ac684b45a07070a6f98"
     },
     {
       "path": "lighting/AgX_Powerful_RGBAHalf_32.bytes",

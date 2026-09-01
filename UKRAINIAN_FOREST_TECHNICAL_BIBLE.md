@@ -33,7 +33,7 @@ The companion attribute is:
 ```
 
 `PluginGuid` is `operator.ukrainianforest`. `PluginName` is
-`Operator Ukrainian Forest`. `PluginVersion` is `0.4.15`.
+`Operator Ukrainian Forest`. `PluginVersion` is `0.4.23`.
 
 The companion activates only for scene
 `Assets/Maps/UkrainianForest/Scenes/UkrainianForest.unity` and marker
@@ -45,15 +45,15 @@ The private release package uses these exact names:
 
 | Artifact | Purpose |
 | --- | --- |
-| `operator_ukrainian_forest` | 630,271,199-byte dependency bundle in package `0.3.17`. |
-| `operator_ukrainian_forest_scene` | 17,598,605-byte streamed scene bundle. |
+| `operator_ukrainian_forest` | 631,340,591-byte dependency bundle used by package `0.3.25`. |
+| `operator_ukrainian_forest_scene` | 17,633,893-byte streamed scene bundle. |
 | `ukraine_forest_preview.jpg` | Cerberus preparation and infiltration image. |
 | `AgX_Powerful_RGBAHalf_32.bytes` | External 32x32x32 RGBAHalf LUT. |
 
 The accepted dependency SHA-256 is
-`09679986bec2abd40a4fe45d2d4559e645a9c30183d6d2926d0709af18475138`.
+`64de83050b9239043fc2c230ba832474fbaa33b5d991855616ae777814ad63a0`.
 The accepted scene SHA-256 is
-`eda200913a03f478c08d70c75d0cadd91d30bfac30d37525ca8e1f5efc40a6fe`.
+`04dc5ac36ef3f0b1d1f1588050102201d1bc6736595e7ac684b45a07070a6f98`.
 
 These hashes identify a private test artifact. They do not authorize its
 public redistribution.
@@ -252,33 +252,115 @@ enumeration as an ownership contract.
 
 ## 8. Spawn and gameplay contract
 
-The scene contains 80 markers:
+The current source candidate contains 289 mission markers:
 
 - 20 team markers, 10 per side;
 - 24 FFA markers;
-- 32 PVE enemy markers;
-- four PVE HVT markers.
+- 240 ordinary PVE enemy candidates;
+- four PVE HVT markers;
+- one inactive `PVE_ExfilZone_00` transform with a trigger BoxCollider.
 
 Team 1 and the PVE player side are north, at `z <= 15`. Team 2 and the PVE
 enemy side are south, at `z >= 80`. All PVE enemy and HVT markers are inside
-the 70 m by 140 m bullet-blocking wall with at least 2 m clearance.
+the 70 m by 140 m bullet-blocking wall with at least 2 m boundary clearance.
+Ordinary enemy candidates use a deterministic jittered 20-by-12 field and
+have a measured authored minimum planar separation of `2.485 m`. Runtime
+readiness fails closed on duplicate ordinary names or positions and requires
+at least `2.0 m` again after live A* snapping. HVT markers remain separate
+from ordinary selectable capacity.
 
-The companion creates `MOD_UkrainianForest_RuntimeNavigation`, a 70 by 140
+The companion creates `MOD_UkrainianForest_RuntimeNavigation`, a 66 by 136
 grid with 1 m nodes and center `(0,-2,48)`. It snaps every PVE marker to a
 valid node. A marker outside the playable volume moves under an
 `INVALID_OUTSIDE_PLAYABLE_` quarantine name and cannot enter the spawn list.
 
-The manifest declares 10 through 15 PVE enemies. Modded Operations chooses
-the host count and calls the shipped `RaidManager.ServerSpawnAI(false)` path.
+The graph host also has one enabled `Pathfinding.RVO.RVOSimulator`. This
+matches vanilla `level16`, where `AstarPath` and `RVOSimulator` are co-located
+on `Astar Navmesh`. The shipped `BOT V2` keeps `BrainAI` on its stationary
+network root and keeps `AgentController` plus enabled `FollowerEntity` on the
+moving `SK_Insurgent_P8` child. Runtime movement evidence reads
+`brain.agent.position`, not `brain.transform.position`.
+
+The manifest declares 10 through 100 PVE enemies. The host chooses an integer
+with the briefing slider, and Modded Operations carries that exact confirmed
+value into the shipped `RaidManager.ServerSpawnAI(false)` path. It must reject
+rather than truncate a request that exceeds the live valid ordinary-marker
+count.
+
+Package `0.3.25` uses schema version 2 and declares one PVE-only profile:
+
+```text
+id=dense-forest-balanced-v1
+detectionRangeMeters=45
+fieldOfViewDegrees=90
+maximumEffectiveRangeMeters=-1
+wanderDistanceMeters=38
+useComms=true
+counterSuppression=false
+```
+
+The current pre-A* solo player-to-enemy gap is 69.08 m minimum and 88.30 m
+median. `BrainAI.Wander` preserves
+its prefab-owned `WanderTimer * Patience` delay and chooses around the bot's
+current position. Repeated native decisions can move contacts into the
+central forest without an immediate mission-start rush.
+
+Modded Operations records the delay product on the actual live bots after
+`RaidManager.ServerSpawnAI(false)`. It then records read-only
+snapshots at 0, 10, 30, 60, 90, and 120 seconds. The report includes movement
+from the captured bot spawn, movement toward the captured player insertion,
+`CurrentSeenTarget`, `CurrentState`, and one bot-eye-to-player linecast with
+the live `EyesAI.DetectionLayerMask`. A layer-18 first hit is foliage geometry
+evidence. It is not sufficient acquisition evidence without the native target
+field and the physical camera test.
+
+The companion also activates the inactive trigger `CapsuleCollider` child
+named `AI Collider` on the installed `AI_VisionBlock` layer for 79 direct
+barberry objects and 104 perimeter barberry objects. It requires all 183
+before the Forest scene can publish its applied state. The scene contains 118
+direct and 156 perimeter bush objects because their deterministic cycle is
+Barberry 2, Barberry 3, then Juniper. The 39 direct plus 52 perimeter
+Junipers, 91 total, do not ship an `AI Collider` child. The companion does not
+create one. These triggers block
+the shipped `EyesAI` linecast. They do not become movement walls, and the
+current bullet mask excludes this layer. Read
+[Forest PVE AI geometry, sight, and search profile](docs/gameplay/forest-pve-ai-geometry-and-sight.md)
+for exact distances, code, native RVAs, offsets, and acceptance steps.
+
+### PVE completion and northern extraction
+
+The extraction root is `(0.000,0.112,7.000)`. It uses
+`HeightAtExterior(0,7)+0.03` so its Y value matches the reconstructed
+TerrainData and TerrainCollider. The exact current-build `level16` trigger is:
+
+```text
+center=(1.3259258,2.066852,1.6703243)
+size=(25.236944,7.376298,15.531027)
+horizontal x bounds=-11.2925462..13.9443978
+horizontal z bounds=0.9048108..16.4358378
+```
+
+This trigger covers the Team 1 primary insertion group at `z=7` and backup
+group at `z=12`. It is locked while the native AI population is nonzero.
+After all enemies die, the player returns to this same northern area and uses
+the shipped 15-second extraction timer.
+
+Modded Operations `0.3.33` creates the one shipped `RaidManager` and
+`ExfilZone`. It also reconstructs the exact current-build ATAK exfil marker
+from resident installed resources. The Forest map owns only the marker
+transform and BoxCollider. Read
+[PVE completion, exfil, and ATAK](docs/gameplay/pve-completion-exfil-and-atak.md)
+for the code, bundle record, runtime state sequence, ATAK resource identities,
+and tests.
 
 ## 9. Lighting
 
 The day and night branches use separate vanilla evidence. Do not combine their
 values.
 
-The map manifest selects `native-outdoor-v1`. Modded Operations `0.3.18` owns
+The map manifest selects `native-outdoor-v1`. Modded Operations `0.3.33` owns
 the process-global sun, HDRP Volume, tonemapping, and NVG transaction for this
-profile. Forest `0.4.15` owns scene reconstruction and the verified LUT file;
+profile. Forest `0.4.23` owns scene reconstruction and the verified LUT file;
 it does not add a second global Volume. This exact division of responsibility
 prevents map-local and framework-local render state from racing during first
 launch, repeat launch, or teardown.
@@ -300,7 +382,7 @@ path ID is `5150`; its Transform path ID is `14228`; its Light path ID is
 The active day post controls come from
 `sharedassets11.assets`, `Global Volume Profile 1`, path ID `198`:
 
-| Component | Path ID | Active overrides applied by Modded Operations `0.3.18` |
+| Component | Path ID | Active overrides applied by Modded Operations `0.3.33` |
 | --- | ---: | --- |
 | `Exposure` | `190` | Automatic Histogram; Center Weighted; fixed `10`; compensation `0`; limits `8.5..11`; adaptation `0.5/0.5`. |
 | `Bloom` | `196` | quality `3`; threshold `0.9`; intensity `0.03`; scatter `0.893`; anamorphic `false`. |
@@ -392,7 +474,7 @@ The bundle validator also requires the exact complete pine meshes:
 | `Pine_var11_LOD0` | `23,151` | `104,028` | `3` | `14.2 m` |
 
 The complete scene/prefab validation expects 44 authored prefab metadata
-markers and 36 standalone-scene PVE marker records. It rejects any renderer
+markers and 244 standalone-scene PVE marker records. It rejects any renderer
 with a null material, any playable tree outside the audited complete LOD0
 family set, any legacy bare-pine family, and any dependency texture without
 the required mip chain.
@@ -412,7 +494,9 @@ Modded Operations verifies package file closure
 -> loads operator_ukrainian_forest_scene
 -> streams Assets/Maps/UkrainianForest/Scenes/UkrainianForest.unity
 -> Modded Operations validates the exact scene and marker contract
+-> Modded Operations calls shipped GameManagerNetwork.ShowLoadingScreen
 -> Forest observes the exact scene path, MAP_ID marker, and authored world root
+-> Forest activates exactly 183 authored AI_VisionBlock bush triggers
 -> Forest repairs portable materials and selects highest playable LOD
 -> Modded Operations TryPrepareRuntimeTerrain decodes the manifest payloads
 -> Modded Operations binds one TerrainData to Terrain and TerrainCollider
@@ -426,6 +510,13 @@ Modded Operations verifies package file closure
 -> shipped player flow runs after the framework readiness barrier
 -> shipped PVE or PVP actor flow runs after all players load
 ```
+
+The supported native show method is at RVA `0x00916210`. It activates the
+shipped loading canvas before terrain/material preparation closes the
+additive-scene one-frame gap. The native hide method is at RVA `0x0090E950`
+and remains owned by persistent `GameManagerNetwork`. Diagnose the canvas with
+`LoadingScreen.activeSelf` and `activeInHierarchy`; the property named
+`LoadingScreenVisible` returns `_hideLoadingScreenSoon` on this build.
 
 `LogStandaloneWorldContract` is an exact diagnostic. It is not the generic
 framework readiness owner. The framework fails closed on terrain, collision,
@@ -442,15 +533,23 @@ The scene declares:
 | PVP Team 1 | `10` | North side, one-based team ID `1`. |
 | PVP Team 2 | `10` | South side, one-based team ID `2`. |
 | FFA | `24` | Native FFA-compatible positions. |
-| PVE enemy | `32` | South/interior enemy candidates. |
+| PVE enemy | `240` | South/interior ordinary enemy candidates. |
 | PVE HVT | `4` | HVT candidates. |
+| PVE extraction | `1` | Northern Team 1/PVE insertion area. |
 
 PVE uses the north player side. The package declares `minEnemies=10` and
-`maxEnemies=15`. The host selects one inclusive deterministic count. Modded
+`maxEnemies=60`. The briefing slider selects one inclusive integer count;
+the absolute framework/schema cap is also 100. Modded
 Operations filters `GameManager.AllAITypes` to prefabs with `BrainAI`,
 `NetworkIdentity`, `WeaponsAI.SpawnWeapon=true`, and a non-empty weapon list.
 It passes these prefabs and the valid scene markers to a scene-owned
 `RaidManager`, then calls `RaidManager.ServerSpawnAI(false)`.
+
+Before that call, Modded Operations writes the selected schema-v2 profile to
+every `BotSpawnDetails`. Current native `ApplyBotSpawnSettings` transfers
+detection range, FOV, maximum effective range when not `-1`, communication,
+counter-suppression, and wander distance when not `-1`. It does not consume
+marker `DetectionTimeMultiplier` or `HearingRange` in the pinned build.
 
 This shipped path is required because it calls owner-aware Mirror spawn before
 it applies `BotSpawnDetails`. The rejected manual path could create bots whose
@@ -523,18 +622,33 @@ exactly one DLL, its map companion, outside the data-only package root. The
 complete convenience archive also contains Operator Mod API Core and OPERATOR:
 Modded Operations.
 
-For candidate `0.4.15`:
+For release `0.4.19`:
 
-- companion source version: `0.4.15`;
-- map manifest version: `0.3.17`;
-- required Modded Operations version: `0.3.18`;
+- companion source version: `0.4.19`;
+- map manifest version: `0.3.21`;
+- required Modded Operations version: `0.3.30`;
+- required Operator Mod API version: `0.2.0-alpha.3`;
 - dependency bundle SHA-256:
-  `09679986bec2abd40a4fe45d2d4559e645a9c30183d6d2926d0709af18475138`;
+  `64de83050b9239043fc2c230ba832474fbaa33b5d991855616ae777814ad63a0`;
 - scene bundle SHA-256:
-  `eda200913a03f478c08d70c75d0cadd91d30bfac30d37525ca8e1f5efc40a6fe`;
-- private build DLL size: `296,960` bytes;
-- private build DLL SHA-256:
-  `86f9fc38cc519a68b1ac3b0e506828519d7e064ca9fd0468886c7d183a9a7903`.
+  `04dc5ac36ef3f0b1d1f1588050102201d1bc6736595e7ac684b45a07070a6f98`;
+- companion DLL: `298,496` bytes; SHA-256
+  `85FC1478A8E04FDA37CB2CBAD08D26231F3C4ECABD6A5F19899484948A763E74`;
+- Modded Operations DLL: `173,568` bytes; SHA-256
+  `0B8BE9B55C36AFCA81BAB677C5D0720D89A3E2B0E5F25A60BD2FF81C4192349A`.
+- Forest-only ZIP `OperatorUkrainianForestStandalone_v0.4.19.zip`:
+  654,906,634 bytes; SHA-256
+  `818F2B8E6A3340E2428E5E85D9EB856520E748C4ED9C2B2CDA172BDC905A6508`;
+- complete convenience ZIP `OperatorUkrainianForestComplete_v0.4.20.zip`:
+  655,898,350 bytes; SHA-256
+  `B6FA4F79D1D6CFFAD6E279CAF186019B4DCBA86A043B57D15CDDE477BE1FA8A2`.
+
+Both ZIPs passed complete 7-Zip integrity tests. All 11 Forest-only and all 60
+complete-package checksum entries match their staged files. Closed-game deployment copied
+the exact staged Core, framework, Forest companion, and map manifest bytes.
+The installed dependency bundle, scene bundle, LUT, and preview hashes also
+match the manifest. The Forest-only profile passed first-launch and native-
+restart runtime verification.
 
 Unity `6000.3.8f1` rebuilt both bundles from the current manual layout. The
 in-editor terrain and standalone-scene gates passed. The external bundle
@@ -542,14 +656,25 @@ validator also passed with zero errors. These hashes identify the current
 candidate. Local player-camera testing accepts first 11:00 launch, exact day
 values, pine materials, tree contact, operation unload, Lone Wolf re-entry,
 one-click repeat launch, above-terrain repeat spawn, the 10-to-15 PVE count
-contract, and the 02:00 white-phosphor render path. Reciprocal PVE firearm
-damage and the two-peer PVP round matrix remain separate acceptance gates.
+contract, the 02:00 white-phosphor render path, reciprocal PVE firearm play,
+native enemy-clear extraction, ATAK activation, the success screen, and the
+northern insertion-area exfil. The two-peer PVP round matrix remains a
+separate acceptance gate.
+Those accepted bundle hashes and live results predate the 240-marker / 100
+selectable source candidate. Do not reuse them as evidence for the new bundle
+or exact-100 runtime capacity. Rebuild identities must be measured after Unity
+emits the new scene, and exact-100 frame-time, memory, completion, restart, and
+teardown remain open.
 The 2026-08-04 bounded test accepts same-process KIA restart: the native death
 state and failure popup appeared, the real `RestartOperation` control loaded a
 new Forest scene handle, one owned playable player returned, and 14 of 14
 active Forest `BrainAI` instances were grounded within 0.03 m of Terrain.
 
-The large verified bundle and complete drag-and-drop archives belong on a
+The AI profile and 183-blocker activation are `PROVEN-RUNTIME` for the tested
+first-run and native-restart scope. The exact-package runs created 12 and 10
+native bots, moved 12 and 9, moved 4 and 4 toward insertion, and recorded
+vegetation first-hit evidence. The large verified
+bundle and complete drag-and-drop archives belong on a
 GitHub Release or Nexus file page, not in normal Git history. Git contains the
 original mod source, technical records, schemas, manifests without private
 payload duplication, and validators. The maintainer reports explicit

@@ -14,9 +14,9 @@ player, PVE, PVP, failure, restart, and teardown owner.
 | --- | --- |
 | OPERATOR Unity version | `6000.3.8f1` |
 | Build target | `StandaloneWindows64` |
-| Forest companion | `0.4.15` source candidate |
-| Modded Operations | `0.3.18` |
-| Operator Mod API Core | `0.2.0-alpha.2` |
+| Forest companion | `0.4.19` |
+| Modded Operations | `0.3.30` |
+| Operator Mod API Core | `0.2.0-alpha.3` |
 | Dependency bundle | `operator_ukrainian_forest` |
 | Scene bundle | `operator_ukrainian_forest_scene` |
 | Scene path | `Assets/Maps/UkrainianForest/Scenes/UkrainianForest.unity` |
@@ -346,11 +346,20 @@ PVE layout is:
 ```text
 north player area: Z <= 15
 south enemy area: Z >= 80
-32 standard PVE_EnemySpawn_ markers
+240 ordinary PVE_EnemySpawn_ candidates in a deterministic jittered 20x12 field
+minimum pre-A* planar separation = 2.0 m (current deterministic result: 2.485 m)
 4 HVT positions
 manifest minEnemies = 10
-manifest maxEnemies = 15
+manifest maxEnemies = 60
+absolute framework/schema cap = 100
 ```
+
+Keep HVT positions separate from ordinary population capacity. The builder
+and emitted-scene verifier must reject the wrong ordinary count, duplicate or
+unexpected names, non-grounded transforms, insufficient footprint coverage,
+or any ordinary pair below 2.0 m. The runtime companion repeats uniqueness and
+spacing validation after live A* snapping because node snapping can collapse
+otherwise safe authored points.
 
 PVP layout is:
 
@@ -618,7 +627,8 @@ In a fresh process:
 4. Inspect lower and upper pine needles.
 5. Reject white, flat, wet, or glossy pine surfaces.
 6. Face sun and shade. Compare exposure and flare with vanilla wooded maps.
-7. Verify 10 through 15 enemies.
+7. Verify the briefing selector at 10 and 100, then prove exactly 100 grounded
+   ordinary enemies on live A* without truncation.
 8. Verify reciprocal direct bullet damage.
 9. Leave to the armory. Verify grounded position and movement.
 10. Launch again. Reject under-map spawn and `MAP LOADED !BUG!` loops.
@@ -626,6 +636,10 @@ In a fresh process:
 12. Test 0200 white-phosphor NVG and soft readable ambient light.
 13. Test PVP with host and remote client. Verify Team 1 north, Team 2 south,
     bullet damage, death, score, round respawn, and operation end.
+
+The 240-marker Unity layout is only an offline capacity candidate. Do not call
+the 100-enemy setting supported until the exact-100 run also passes frame-time,
+memory, completion/extraction, restart, and teardown checks.
 
 Keep tested DLL, bundle, manifest, and archive hashes with the evidence.
 
