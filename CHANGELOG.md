@@ -1,5 +1,65 @@
 # Changelog
 
+## Map package 0.3.25 / companion 0.4.23 / framework 0.3.33 — 2026-08-31
+
+- Rebuild and load-verify the dependency and streamed-scene bundles with 240
+  deterministic, terrain-grounded enemy candidates and a private 10..60 PVE
+  range. Sixty is the package maximum; the framework does not alter Tier 1 or
+  any vanilla operation range.
+- Keep the companion exact-scene and validation-only. Modded Operations alone
+  owns protocol-v6 peer agreement, game modes, one-shot owner-local placement,
+  native AI spawning, completion, Restart, and teardown.
+- Keep PVE and PVP insertion sets mode-isolated. PVP retains a 12-player cap
+  with six accepted markers per team and zero PVE AI.
+- Preserve OPERATOR/Mirror ownership of movement, bullets, hits, damage,
+  animation, death, PVP scoring, and respawn; no Forest-specific replication
+  path is added.
+- Pass the repository audit, standalone readiness checks, both zero-warning
+  loader builds, exact runtime-pair audit, package/bundle closure, archive
+  entry verification, and live-folder byte verification. Separate-PC PVE and
+  PVP acceptance remains pending.
+- Pin BepInEx companion SHA-256
+  `26C2F8E68036D5FBB3446B5B370DEA8744FB11A18466B7B47D288BBA8F9B413C`
+  and MelonLoader companion SHA-256
+  `8AE6BCD8D2E9359D1C628B01589F54C93C9A05E49063847F2F6A04DB06ECC559`.
+
+## Map package 0.3.23 / framework 0.3.30 lifecycle hotfix
+
+- Rebuild both Unity bundles from the current source with 240 deterministic,
+  terrain-grounded PVE enemy candidates and a selectable 10..100 range.
+- Enforce at least 2 m planar spacing in authoring; the emitted scene contract
+  records 2.485 m minimum spacing and keeps player spawns on the north side and
+  enemy spawns on the south side.
+- Pass the emitted terrain and standalone-scene contracts with 240 PVE enemy
+  markers, the native TerrainCollider, the locked extraction trigger, and all
+  authored spawn sets.
+- Record dependency bundle `631340591` bytes / SHA-256
+  `64de83050b9239043fc2c230ba832474fbaa33b5d991855616ae777814ad63a0`.
+- Record scene bundle `17633893` bytes / SHA-256
+  `04dc5ac36ef3f0b1d1f1588050102201d1bc6736595e7ac684b45a07070a6f98`.
+- Require installation under the canonical `OPERATOR/OperatorMods` package
+  root. Duplicate copies under `BepInEx/OperatorMods` are unsupported because
+  duplicate operation IDs make map discovery and loading ambiguous.
+
+## Companion 0.4.20 / framework 0.3.30 source candidate
+
+- Build isolated BepInEx and MelonLoader companions against Modded Operations
+  `0.3.30` and bundled Operator Mod API `0.2.0-alpha.7`.
+- Make the exact framework generation the single runtime owner. The companion
+  validates Forest world/render/collision/navigation/markers and bypasses its
+  legacy player, raid, PVE, and spawn path so it cannot duplicate framework
+  networking or actors.
+- Keep the private modded-PVE enemy selector at the package-certified 10..100
+  range with 240 deterministic terrain-grounded candidates. Do not modify
+  Tier 1, vanilla operation arrays/ranges, or PVP.
+- Pass `8/8` readiness regressions, repository audit, and both zero-warning
+  loader builds. Paired host/remote PVE and exact-100 performance/completion/
+  Restart/teardown remain live release gates.
+- Freeze BepInEx at 328,704 bytes / SHA-256
+  `EEDE7742D63FAF46E3ED08CDA9836D3BCCC85C2F282D34E68C22989B6531F8DA`
+  and MelonLoader at 329,216 bytes / SHA-256
+  `DE340A33CA32EC7333DB842747853CCF9552BB8C85168FFFD7B4E1842472761E`.
+
 ## Map package 0.3.21 and companion 0.4.19
 
 - Move `PVE_ExfilZone_00` to the northern Team 1/PVE insertion area. Its root

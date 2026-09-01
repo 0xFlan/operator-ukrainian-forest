@@ -56,7 +56,7 @@ globalgamemanagers.assets path 237 -> SeedMesh tree-bark shader
 
 For day lighting, start with `sharedassets11.assets` paths `5150`, `14228`,
 `41512`, and Volume-profile path `198`. The map manifest selects the named
-`native-outdoor-v1` contract. Modded Operations `0.3.22`, not the map
+`native-outdoor-v1` contract. Modded Operations `0.3.30`, not the map
 companion, applies that process-global Volume. This ownership prevents two
 plugins from racing to replace exposure, tonemapping, bloom, and lens flare.
 

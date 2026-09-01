@@ -26,6 +26,10 @@ def repository_files() -> list[Path]:
         and ".git" not in path.parts
         and "bin" not in path.parts
         and "obj" not in path.parts
+        and "Library" not in path.parts
+        and "Temp" not in path.parts
+        and "Logs" not in path.parts
+        and "__pycache__" not in path.parts
     ]
 
 
@@ -103,11 +107,23 @@ def main() -> int:
                 / "source/operator_map_packages/community.ukrainian-forest/operator-map-package.json"
             ).read_text(encoding="utf-8")
         )
+        schema = json.loads(
+            (ROOT / "schemas/operator-map-package-v2.schema.json").read_text(
+                encoding="utf-8"
+            )
+        )
 
         for fragment in (
-            'public const string PluginVersion = "0.4.19";',
+            'public const string PluginVersion = "0.4.23";',
             "ConfigureForestVegetationVisionBlockers(mapRoot.transform)",
             "graph.SetDimensions(width, depth, nodeSize);",
+            "ForestEnemyMarkerCount = 240",
+            "ForestEnemyMarkerMinimumPlanarSeparation = 2f",
+            "TryValidateOrdinaryEnemyMarkerSpacing",
+            "TryResolveWalkableMarkerPosition",
+            "reservedEnemyPositions",
+            "reassignedEnemyMarkerCount",
+            "postSnapEnemyMinimumPlanarSeparation",
         ):
             if fragment not in authored:
                 errors.append(f"current authored Forest contract is missing: {fragment}")
@@ -125,10 +141,23 @@ def main() -> int:
             "PveExfilZ = 7f",
             "PveExfilCenterX = 1.3259258f",
             "PveExfilSizeX = 25.236944f",
-            "HeightAtExterior(PveExfilX, PveExfilZ) + 0.03f",
+            "HeightAtExterior(PveExfilX, PveExfilZ) + PveMarkerGroundOffset",
         ):
             if fragment not in builder:
                 errors.append(f"current Forest extraction authoring contract is missing: {fragment}")
+        for fragment in (
+            "PveEnemySelectableMinimum = 10",
+            "PveEnemySelectableMaximum = 60",
+            "PveEnemyMarkerColumns = 20",
+            "PveEnemyMarkerRows = 12",
+            "PveEnemyMarkerMinimumPlanarSeparation = 2f",
+            "AddStandalonePveEnemyMarkerSet(mapRoot)",
+            "ValidatePveEnemyMarkerSet(mapRoot.transform)",
+            'AddInactiveContractMarker(metadata.transform, "PVE_ENEMY_RANGE_10_60")',
+            "spawnMarkers=289; team=20; ffa=24; pveEnemy=240; pveEnemySelectable=10-60; absoluteEnemyCap=60",
+        ):
+            if fragment not in builder:
+                errors.append(f"current Forest 60-enemy authoring contract is missing: {fragment}")
         for fragment in (
             "version: 0.4.19",
             "bytes: 298496",
@@ -139,16 +168,45 @@ def main() -> int:
             if fragment not in decompiled_readme:
                 errors.append(f"decompiled Forest release identity is missing: {fragment}")
 
-        if manifest.get("version") != "0.3.21":
-            errors.append("current Forest package version is not 0.3.21")
+        if manifest.get("version") != "0.3.25":
+            errors.append("current Forest package version is not 0.3.25")
+        companion = manifest.get("maps", [{}])[0].get("runtimeCompanion", {})
+        expected_companion = {
+            "pluginGuid": "operator.ukrainianforest",
+            "pluginVersion": "0.4.23",
+            "sha256": "26c2f8e68036d5fbb3446b5b370dea8744fb11a18466b7b47d288bba8f9b413c",
+            "melonLoaderSha256": "8ae6bcd8d2e9359d1c628b01589f54c93c9a05e49063847f2f6a04db06ecc559",
+            "runtimeContentId": "b64b1af1463bf295f9bb7826a76922760adf976ae261f8c72b9750b2e725747a",
+            "readyMarkerName": "MODDED_OPERATIONS_RUNTIME_CONTRACT_READY",
+            "failureMarkerName": "MODDED_OPERATIONS_RUNTIME_CONTRACT_FAILED",
+        }
+        if companion != expected_companion:
+            errors.append("current Forest runtime companion identity is wrong")
+        pve_operations = [
+            operation
+            for operation in manifest.get("maps", [{}])[0].get("operations", [])
+            if operation.get("operationId") == "community.ukrainian-forest.pve"
+        ]
+        if len(pve_operations) != 1:
+            errors.append("current Forest package must contain exactly one canonical PVE operation")
+        elif (
+            pve_operations[0].get("minEnemies") != 10
+            or pve_operations[0].get("maxEnemies") != 60
+        ):
+            errors.append("current Forest package PVE range is not exactly 10 through 60")
+        operation_properties = schema.get("$defs", {}).get("operation", {}).get(
+            "properties", {}
+        )
+        if operation_properties.get("maxEnemies", {}).get("maximum") != 100:
+            errors.append("schema absolute maxEnemies cap is not exactly 100")
         expected_files = {
             "content/operator_ukrainian_forest": (
-                630326573,
-                "b58bf6c4e4bc7ddf4ad753f7496e3ca9a116c2aeb685428faeb8a83cc0c465a1",
+                631340591,
+                "64de83050b9239043fc2c230ba832474fbaa33b5d991855616ae777814ad63a0",
             ),
             "content/operator_ukrainian_forest_scene": (
-                17613729,
-                "0e67bee91488c9f66f28454d15a177d0eda2debf6a7944c625932b334f1712a8",
+                17633893,
+                "04dc5ac36ef3f0b1d1f1588050102201d1bc6736595e7ac684b45a07070a6f98",
             ),
         }
         actual_files = {

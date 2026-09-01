@@ -85,6 +85,17 @@ public static class BuildHillyUkrainianForestBundle
     // adapter.  A navigation graph covering scenery beyond this wall is not a
     // valid substitute for this containment contract.
     private const float PveMarkerBoundaryClearance = 2f;
+    // The briefing may request at most 100 ordinary enemies. Keep a much
+    // larger deterministic candidate pool so the live A* gate can reject
+    // obstructed/off-graph points without silently lowering that request.
+    private const int PveEnemySelectableMinimum = 10;
+    private const int PveEnemySelectableMaximum = 60;
+    private const int PveEnemyMarkerColumns = 20;
+    private const int PveEnemyMarkerRows = 12;
+    private const int PveEnemyMarkerCandidateCount =
+        PveEnemyMarkerColumns * PveEnemyMarkerRows;
+    private const float PveEnemyMarkerMinimumPlanarSeparation = 2f;
+    private const float PveMarkerGroundOffset = 0.03f;
     // The map owns only the physical extraction placement. Modded Operations
     // turns this inactive contract marker into the shipped ExfilZone on its
     // network-owned StandardPVE bootstrap. The collider values are copied
@@ -1720,7 +1731,7 @@ public static class BuildHillyUkrainianForestBundle
             "nativeTextureAssets=" + texturePaths.Count + Environment.NewLine +
             "dayLighting=exact level11 PVP Woods Warehouse Nice Sun and active Global Volume Profile 1 controls; 30000 lux; 5500K; bloom .03; screen-space lens flare .5; external AgX - Powerful 32x32x32 RGBAHalf LUT from PVP map; night remains a separate audited PVP-map branch" + Environment.NewLine +
             "nativeTextureDetail=4K native ceiling; maximum-quality compression; trilinear filtering; 16x anisotropic filtering" + Environment.NewLine +
-            "spawnMarkers=81; team=20; ffa=24; pveEnemy=32; pveHvt=4; pveExfil=1; Team 1 owns the normal PVE-player side at z<=15; Team 2 owns the PVE-enemy side at z>=80; every PVE spawn marker is authored inside the 70m x 140m bullet-blocking playable wall with 2m clearance; the Team 1/PVE insertion area is also the locked StandardPVE extraction area and uses the current-build level16 BoxCollider contract with a 15-second native timer" + Environment.NewLine +
+            "spawnMarkers=289; team=20; ffa=24; pveEnemy=240; pveEnemySelectable=10-60; absoluteEnemyCap=60; pveHvt=4; pveExfil=1; Team 1 owns the normal PVE-player side at z<=15; Team 2 owns the PVE-enemy side at z>=80; every ordinary PVE enemy candidate is terrain-grounded and separated by at least 2m in the 70m x 140m bullet-blocking playable wall; the 240-candidate pool does not prove that 60 points survive live A* validation; the Team 1/PVE insertion area is also the locked StandardPVE extraction area and uses the current-build level16 BoxCollider contract with a 15-second native timer" + Environment.NewLine +
             "unity=6000.3.8f1" + Environment.NewLine +
             "assetSource=selected local OPERATOR assets; complete prefabs and textures packaged for reliable private local testing" + Environment.NewLine);
         AssetDatabase.Refresh();
@@ -1753,7 +1764,7 @@ public static class BuildHillyUkrainianForestBundle
         AddInactiveContractMarker(metadata.transform, "SCENE_CONTRACT_STANDALONE_V1");
         AddInactiveContractMarker(metadata.transform, "SPAWN_SET_forest-pvp");
         AddInactiveContractMarker(metadata.transform, "SPAWN_SET_forest-pve");
-        AddInactiveContractMarker(metadata.transform, "PVE_ENEMY_RANGE_10_15");
+        AddInactiveContractMarker(metadata.transform, "PVE_ENEMY_RANGE_10_60");
         AddInactiveContractMarker(metadata.transform, "PVE_STANDARD_EXTRACTION_15_SECONDS");
 
         var environment = new GameObject("MOD_UkrainianForest_OutdoorEnvironment");
@@ -1812,21 +1823,11 @@ public static class BuildHillyUkrainianForestBundle
         RemoveImmediateChildrenWithPrefix(mapRoot, "PVE_EnemySpawn_");
         RemoveImmediateChildrenWithPrefix(mapRoot, "PVE_HVTSpawn_");
         RemoveImmediateChildrenWithPrefix(mapRoot, "PVE_ExfilZone_");
-        var standardPockets = new[]
-        {
-            new Vector2(-24f, 94f), new Vector2(-11f, 107f),
-            new Vector2(11f, 107f), new Vector2(24f, 94f)
-        };
         var hvtPockets = new[]
         {
             new Vector2(-20f, 109f), new Vector2(20f, 109f)
         };
-        AddStandalonePveMarkerSet(
-            mapRoot,
-            "PVE_EnemySpawn_",
-            standardPockets,
-            32,
-            0x71C0FFEE);
+        AddStandalonePveEnemyMarkerSet(mapRoot);
         AddStandalonePveMarkerSet(
             mapRoot,
             "PVE_HVTSpawn_",
@@ -1839,7 +1840,7 @@ public static class BuildHillyUkrainianForestBundle
         exfil.transform.SetParent(mapRoot, false);
         exfil.transform.localPosition = new Vector3(
             PveExfilX,
-            HeightAtExterior(PveExfilX, PveExfilZ) + 0.03f,
+            HeightAtExterior(PveExfilX, PveExfilZ) + PveMarkerGroundOffset,
             PveExfilZ);
         exfil.transform.localRotation = Quaternion.identity;
         var trigger = exfil.AddComponent<BoxCollider>();
@@ -1853,6 +1854,71 @@ public static class BuildHillyUkrainianForestBundle
             PveExfilSizeY,
             PveExfilSizeZ);
         exfil.SetActive(false);
+
+        float minimumSeparation = ValidatePveEnemyMarkerSet(mapRoot);
+        Debug.Log(
+            "Authored Forest ordinary PVE enemy candidates: count=" +
+            PveEnemyMarkerCandidateCount + ", selectable=" +
+            PveEnemySelectableMinimum + "-" + PveEnemySelectableMaximum +
+            ", minimumPlanarSeparation=" +
+            minimumSeparation.ToString("F3", CultureInfo.InvariantCulture) + "m.");
+    }
+
+    private static void AddStandalonePveEnemyMarkerSet(Transform mapRoot)
+    {
+        if (PveEnemyMarkerCandidateCount < PveEnemySelectableMaximum * 2)
+        {
+            throw new InvalidOperationException(
+                "Forest PVE enemy authoring requires a candidate pool at least twice the selectable maximum.");
+        }
+
+        // A staggered, independently jittered 20x12 field gives every part of
+        // the southern enemy-side footprint representation without creating
+        // coincident starts or a visible perfect row. The pitch/jitter bounds
+        // retain more than 2m clearance even before the verifier checks every
+        // serialized pair.
+        const float firstColumnX = -30.4f;
+        const float columnPitch = 3.2f;
+        const float rowStagger = 0.35f;
+        const float maximumXJitter = 0.42f;
+        const float firstRowZ = 81.3f;
+        const float rowPitch = 3.1f;
+        const float maximumZJitter = 0.28f;
+        var random = new System.Random(0x71C0FFEE);
+        var index = 0;
+        for (var row = 0; row < PveEnemyMarkerRows; row++)
+        {
+            float stagger = (row & 1) == 0 ? -rowStagger : rowStagger;
+            for (var column = 0; column < PveEnemyMarkerColumns; column++)
+            {
+                float x = firstColumnX + column * columnPitch + stagger +
+                    ((float)random.NextDouble() * 2f - 1f) * maximumXJitter;
+                float z = firstRowZ + row * rowPitch +
+                    ((float)random.NextDouble() * 2f - 1f) * maximumZJitter;
+                if (!IsInsidePveMarkerFootprint(x, z) || z < PveEnemySideMinimumZ)
+                {
+                    throw new InvalidOperationException(
+                        "PVE enemy candidate " + index.ToString("D3", CultureInfo.InvariantCulture) +
+                        " is outside the southern playable authoring footprint: (" +
+                        x.ToString("F3", CultureInfo.InvariantCulture) + ", " +
+                        z.ToString("F3", CultureInfo.InvariantCulture) + ").");
+                }
+
+                var marker = new GameObject(
+                    "PVE_EnemySpawn_" + index.ToString("D3", CultureInfo.InvariantCulture));
+                marker.transform.SetParent(mapRoot, false);
+                marker.transform.localPosition = new Vector3(
+                    x,
+                    HeightAtExterior(x, z) + PveMarkerGroundOffset,
+                    z);
+                marker.transform.localRotation = Quaternion.Euler(
+                    0f,
+                    (index * 137f + (float)random.NextDouble() * 31f) % 360f,
+                    0f);
+                marker.SetActive(false);
+                index++;
+            }
+        }
     }
 
     private static void AddStandalonePveMarkerSet(
@@ -1881,7 +1947,7 @@ public static class BuildHillyUkrainianForestBundle
             marker.transform.SetParent(mapRoot, false);
             marker.transform.localPosition = new Vector3(
                 x,
-                HeightAtExterior(x, z) + 0.03f,
+                HeightAtExterior(x, z) + PveMarkerGroundOffset,
                 z);
             marker.transform.localRotation = Quaternion.Euler(
                 0f,
@@ -1889,6 +1955,117 @@ public static class BuildHillyUkrainianForestBundle
                 0f);
             marker.SetActive(false);
         }
+    }
+
+    private static float ValidatePveEnemyMarkerSet(Transform mapRoot)
+    {
+        if (mapRoot == null)
+            throw new ArgumentNullException(nameof(mapRoot));
+
+        var markers = mapRoot.Cast<Transform>()
+            .Where(child => child.name.StartsWith("PVE_EnemySpawn_", StringComparison.Ordinal))
+            .OrderBy(child => child.name, StringComparer.Ordinal)
+            .ToArray();
+        if (markers.Length != PveEnemyMarkerCandidateCount)
+        {
+            throw new InvalidOperationException(
+                "Forest scene requires exactly " + PveEnemyMarkerCandidateCount +
+                " ordinary PVE enemy candidates; found " + markers.Length + ".");
+        }
+
+        var expectedNames = new HashSet<string>(
+            Enumerable.Range(0, PveEnemyMarkerCandidateCount).Select(
+                index => "PVE_EnemySpawn_" + index.ToString("D3", CultureInfo.InvariantCulture)),
+            StringComparer.Ordinal);
+        float minimumX = float.PositiveInfinity;
+        float maximumX = float.NegativeInfinity;
+        float minimumZ = float.PositiveInfinity;
+        float maximumZ = float.NegativeInfinity;
+        for (var index = 0; index < markers.Length; index++)
+        {
+            Transform marker = markers[index];
+            if (!expectedNames.Remove(marker.name))
+            {
+                throw new InvalidOperationException(
+                    "Forest scene contains an unexpected or duplicate ordinary PVE marker name: " +
+                    marker.name + ".");
+            }
+            if (marker.gameObject.activeSelf)
+            {
+                throw new InvalidOperationException(
+                    "Ordinary PVE enemy candidate must remain inactive until runtime ownership: " +
+                    marker.name + ".");
+            }
+
+            Vector3 local = marker.localPosition;
+            if (float.IsNaN(local.x) || float.IsInfinity(local.x) ||
+                float.IsNaN(local.y) || float.IsInfinity(local.y) ||
+                float.IsNaN(local.z) || float.IsInfinity(local.z))
+            {
+                throw new InvalidOperationException(
+                    "Ordinary PVE enemy candidate has a non-finite transform: " + marker.name + ".");
+            }
+            if (!IsInsidePveMarkerFootprint(local.x, local.z) ||
+                local.z < PveEnemySideMinimumZ)
+            {
+                throw new InvalidOperationException(
+                    "Ordinary PVE enemy candidate is outside the southern playable footprint: " +
+                    marker.name + " at " + local + ".");
+            }
+            float expectedY = HeightAtExterior(local.x, local.z) + PveMarkerGroundOffset;
+            if (Mathf.Abs(local.y - expectedY) > 0.001f)
+            {
+                throw new InvalidOperationException(
+                    "Ordinary PVE enemy candidate is not terrain-grounded: " + marker.name +
+                    ", actualY=" + local.y.ToString("F6", CultureInfo.InvariantCulture) +
+                    ", expectedY=" + expectedY.ToString("F6", CultureInfo.InvariantCulture) + ".");
+            }
+
+            minimumX = Mathf.Min(minimumX, local.x);
+            maximumX = Mathf.Max(maximumX, local.x);
+            minimumZ = Mathf.Min(minimumZ, local.z);
+            maximumZ = Mathf.Max(maximumZ, local.z);
+        }
+        if (expectedNames.Count != 0)
+        {
+            throw new InvalidOperationException(
+                "Forest scene is missing ordinary PVE enemy marker names: " +
+                string.Join(", ", expectedNames.Take(4).ToArray()) + ".");
+        }
+        if (minimumX > -30f || maximumX < 30f ||
+            minimumZ > 82f || maximumZ < 114f)
+        {
+            throw new InvalidOperationException(
+                "Ordinary PVE enemy candidates do not cover the authored southern enemy-side footprint: " +
+                "x=" + minimumX.ToString("F3", CultureInfo.InvariantCulture) + ".." +
+                maximumX.ToString("F3", CultureInfo.InvariantCulture) + ", z=" +
+                minimumZ.ToString("F3", CultureInfo.InvariantCulture) + ".." +
+                maximumZ.ToString("F3", CultureInfo.InvariantCulture) + ".");
+        }
+
+        float minimumSeparation = float.PositiveInfinity;
+        for (var leftIndex = 0; leftIndex < markers.Length; leftIndex++)
+        {
+            Vector3 left = markers[leftIndex].localPosition;
+            for (var rightIndex = leftIndex + 1; rightIndex < markers.Length; rightIndex++)
+            {
+                Vector3 right = markers[rightIndex].localPosition;
+                float deltaX = left.x - right.x;
+                float deltaZ = left.z - right.z;
+                float separation = Mathf.Sqrt(deltaX * deltaX + deltaZ * deltaZ);
+                minimumSeparation = Mathf.Min(minimumSeparation, separation);
+                if (separation + 0.0001f < PveEnemyMarkerMinimumPlanarSeparation)
+                {
+                    throw new InvalidOperationException(
+                        "Ordinary PVE enemy candidates violate the " +
+                        PveEnemyMarkerMinimumPlanarSeparation.ToString("F1", CultureInfo.InvariantCulture) +
+                        "m planar separation contract: " + markers[leftIndex].name + " and " +
+                        markers[rightIndex].name + " are " +
+                        separation.ToString("F3", CultureInfo.InvariantCulture) + "m apart.");
+                }
+            }
+        }
+        return minimumSeparation;
     }
 
     private static void CreateOrReplaceLightingProfilePayload()
@@ -2008,8 +2185,9 @@ public static class BuildHillyUkrainianForestBundle
                 .Count(child => child.name.StartsWith("PVE_EnemySpawn_", StringComparison.Ordinal));
             int pveHvtMarkers = mapRoot.transform.Cast<Transform>()
                 .Count(child => child.name.StartsWith("PVE_HVTSpawn_", StringComparison.Ordinal));
-            if (pveEnemyMarkers != 32 || pveHvtMarkers != 4)
+            if (pveEnemyMarkers != PveEnemyMarkerCandidateCount || pveHvtMarkers != 4)
                 throw new InvalidOperationException("Standalone Forest scene lost its authored PVE spawn markers.");
+            float pveEnemyMinimumPlanarSeparation = ValidatePveEnemyMarkerSet(mapRoot.transform);
             var pveExfilMarkers = mapRoot.transform.Cast<Transform>()
                 .Where(child => child.name.StartsWith("PVE_ExfilZone_", StringComparison.Ordinal))
                 .ToArray();
@@ -2044,7 +2222,7 @@ public static class BuildHillyUkrainianForestBundle
             }
             Vector3 exfilLocal = pveExfilMarker.localPosition;
             float expectedExfilSurfaceY =
-                HeightAtExterior(PveExfilX, PveExfilZ) + 0.03f;
+                HeightAtExterior(PveExfilX, PveExfilZ) + PveMarkerGroundOffset;
             if (Mathf.Abs(exfilLocal.x - PveExfilX) > 0.0001f ||
                 Mathf.Abs(exfilLocal.y - expectedExfilSurfaceY) > 0.01f ||
                 Mathf.Abs(exfilLocal.z - PveExfilZ) > 0.0001f)
@@ -2116,7 +2294,7 @@ public static class BuildHillyUkrainianForestBundle
             if (metadata.transform.Find("SCENE_CONTRACT_STANDALONE_V1") == null ||
                 metadata.transform.Find("SPAWN_SET_forest-pvp") == null ||
                 metadata.transform.Find("SPAWN_SET_forest-pve") == null ||
-                metadata.transform.Find("PVE_ENEMY_RANGE_10_15") == null ||
+                metadata.transform.Find("PVE_ENEMY_RANGE_10_60") == null ||
                 metadata.transform.Find("PVE_STANDARD_EXTRACTION_15_SECONDS") == null)
                 throw new InvalidOperationException("Standalone Forest scene lost package/spawn-set metadata.");
 
@@ -2139,7 +2317,12 @@ public static class BuildHillyUkrainianForestBundle
                     "; pvePlayerSideZMaximum=" + PvePlayerSideMaximumZ.ToString("F1", CultureInfo.InvariantCulture) + Environment.NewLine +
                 "team2Markers=" + teamTwoMarkers.Length +
                     "; pveEnemySideZMinimum=" + PveEnemySideMinimumZ.ToString("F1", CultureInfo.InvariantCulture) + Environment.NewLine +
-                "pveEnemyMarkers=" + pveEnemyMarkers + Environment.NewLine +
+                "pveEnemyMarkers=" + pveEnemyMarkers +
+                    "; selectableRange=" + PveEnemySelectableMinimum + "-" + PveEnemySelectableMaximum +
+                    "; absoluteCap=" + PveEnemySelectableMaximum +
+                    "; terrainGrounded=true" +
+                    "; minimumPlanarSeparation=" +
+                    pveEnemyMinimumPlanarSeparation.ToString("F3", CultureInfo.InvariantCulture) + "m" + Environment.NewLine +
                 "pveHvtMarkers=" + pveHvtMarkers + Environment.NewLine +
                 "pveExfilMarker=" + pveExfilMarker.name +
                     "; position=" + exfilLocal.ToString("F3") +

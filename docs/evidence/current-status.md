@@ -1,16 +1,60 @@
 # Current evidence status
 
-## Release state
+## Active source/build checkpoint
+
+Forest companion `0.4.23` requires Modded Operations `0.3.33` and bundled
+Operator Mod API `0.2.0-alpha.7`. Exact framework generations bypass the
+companion's legacy player/raid/PVE ownership path; the companion validates
+only Forest world/render/collision/navigation/marker state and publishes
+readiness. The framework alone owns peer agreement, game mode, owner-local
+player placement, the private 10..60 modded-PVE selector, native AI population,
+completion, Restart, and teardown. Tier 1, vanilla operations/ranges, and PVP
+remain untouched.
+
+Frozen source-build companion identities:
+
+```text
+OperatorUkrainianForest.dll               330752  26C2F8E68036D5FBB3446B5B370DEA8744FB11A18466B7B47D288BBA8F9B413C
+OperatorUkrainianForest.MelonLoader.dll   331264  8AE6BCD8D2E9359D1C628B01589F54C93C9A05E49063847F2F6A04DB06ECC559
+```
+
+The focused readiness suite passes `8/8`, the repository audit passes, and
+both loader builds complete with zero warnings and errors. This is
+`PROVEN-STATIC`. Separate real host/remote PVE evidence must still prove the
+selected count, owner-local grounding, identical authoritative AI population
+and movement, reciprocal combat, extraction, Restart, and teardown. The
+historical accepted runtime evidence below must not be relabeled for these
+bytes or for separate-PC online acceptance.
+
+## Accepted release baseline
 
 The current pair is:
 
 ```text
 Forest companion=0.4.19
 map manifest=0.3.21
-required Modded Operations=0.3.22
+required Modded Operations=0.3.30
 required Operator Mod API=0.2.0-alpha.3
 Unity authoring version=6000.3.8f1
 ```
+
+The current rebuilt package contains this 60-enemy selectable contract:
+
+```text
+ordinary enemy candidates=240
+authored X/Z extent=-31.164..31.149 / 81.044..115.670
+authored minimum planar separation=2.485 m
+briefing/package range=10..60
+package cap=60
+required post-A* minimum planar separation=2.000 m
+```
+
+The companion exact-scene gate expects all 240 ordinary markers plus four
+separate HVT markers. It fails closed on duplicate ordinary names or planar
+positions and repeats the 2 m spacing check after A* snapping. The accepted
+release identities and 10-through-15 evidence below predate this source
+candidate. They must not be relabeled as proof for the current DLLs or online
+multiplayer.
 
 The exact release artifacts are:
 
@@ -39,15 +83,14 @@ the staged files:
 
 | Package-relative file | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `content/operator_ukrainian_forest` | `630326573` | `b58bf6c4e4bc7ddf4ad753f7496e3ca9a116c2aeb685428faeb8a83cc0c465a1` |
-| `content/operator_ukrainian_forest_scene` | `17613729` | `0e67bee91488c9f66f28454d15a177d0eda2debf6a7944c625932b334f1712a8` |
+| `content/operator_ukrainian_forest` | `631340591` | `64de83050b9239043fc2c230ba832474fbaa33b5d991855616ae777814ad63a0` |
+| `content/operator_ukrainian_forest_scene` | `17633893` | `04dc5ac36ef3f0b1d1f1588050102201d1bc6736595e7ac684b45a07070a6f98` |
 | `lighting/AgX_Powerful_RGBAHalf_32.bytes` | `262144` | `71352890a0560d680be154567e5e01cbd9b41fa0eb5997029ec7cedb3a42795f` |
 | `media/ukraine_forest_preview.jpg` | `6385660` | `9d18a3abfa93b8b0f17a721f20731930a618b971f0b1cbd3fb97da3305ff4255` |
 
-The two bundles total `647940302` bytes. In the exact combined-package run,
-the dependency bundle took `23.270 s`, the scene bundle took `0.807 s`, and
-verified registration took `24.148 s` total. Confirm waited `22.119 s` for
-the remaining selected-map work. This is expected verified content I/O.
+The two current bundles total `648974484` bytes. Load time depends on storage,
+CPU, and cold-versus-warm cache state; the bundle identities above, not an old
+single-machine timing, define this checkpoint.
 Modded Operations prefetches only the selected map and enters the shipped
 loading canvas before the additive scene can expose its portable proxy.
 
@@ -166,5 +209,9 @@ day donor. These versions are archived evidence, not current instructions.
 
 ## Open acceptance gates
 
+- Unity rebuild and exact new dependency/scene bundle byte and SHA-256 capture.
+- Exact-100 live A* acceptance with 100 grounded ordinary enemies, no silent
+  truncation, acceptable frame time and memory, completion/extraction, native
+  restart retention, and clean teardown.
 - Host and remote-client PVP team-side, freeze, death, respawn, score, round,
   restart, and return lifecycle.

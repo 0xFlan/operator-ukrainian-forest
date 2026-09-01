@@ -2,7 +2,7 @@
 
 This document specifies Ukrainian Forest companion `0.4.19` and map package
 `0.3.21`. It gives the exact authored data that OPERATOR: Modded Operations
-`0.3.22` consumes.
+`0.3.30` consumes.
 
 ## Player-facing flow
 
@@ -154,15 +154,17 @@ The operation has these authored records:
 | --- | ---: | --- |
 | Team 1 and PVE player candidates | `10` | north, local `z <= 15` |
 | Team 2 candidates | `10` | south, same side as the PVE enemy area |
-| Ordinary PVE enemy candidates | `32` | south/interior, local `z >= 80` for the enemy-side set |
+| Ordinary PVE enemy candidates | `240` | deterministic 20-by-12 southern field, local `z >= 80` |
 | PVE HVT candidates | `4` | south/interior |
 | PVE extraction marker | `1` | north, root `(0,0.112,7)` |
 
 The runtime navigation graph is inset from the playable wall. Its dimensions
 are `66 m` by `136 m`. The two-meter inset prevents a nearest-node snap from
 moving an actor beyond the bullet-blocking wall. The emitted world contract
-requires all `36` PVE enemy/HVT markers to be grounded, contained, and on a
-walkable graph node.
+requires all `244` PVE enemy/HVT markers to be grounded, contained, and on a
+walkable graph node. Ordinary enemy markers additionally require unique names,
+unique post-snap planar positions, and at least 2.0 m post-snap separation.
+The four HVT markers remain outside the ordinary population-capacity count.
 
 Extraction does not require a graph node. A player enters it through normal
 character movement and the real physics trigger. Its complete BoxCollider
@@ -179,7 +181,7 @@ The PVE operation in `operator-map-package.json` is:
   "minPlayers": 1,
   "maxPlayers": 8,
   "minEnemies": 10,
-  "maxEnemies": 15,
+  "maxEnemies": 60,
   "spawnSet": "forest-pve",
   "pveAiProfile": {
     "id": "dense-forest-balanced-v1",
@@ -202,8 +204,8 @@ Package `0.3.21` declares these exact bundle records:
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `content/operator_ukrainian_forest` | `630326573` | `b58bf6c4e4bc7ddf4ad753f7496e3ca9a116c2aeb685428faeb8a83cc0c465a1` |
-| `content/operator_ukrainian_forest_scene` | `17613729` | `0e67bee91488c9f66f28454d15a177d0eda2debf6a7944c625932b334f1712a8` |
+| `content/operator_ukrainian_forest` | `631340591` | `64de83050b9239043fc2c230ba832474fbaa33b5d991855616ae777814ad63a0` |
+| `content/operator_ukrainian_forest_scene` | `17633893` | `04dc5ac36ef3f0b1d1f1588050102201d1bc6736595e7ac684b45a07070a6f98` |
 
 The framework verifies those byte counts and hashes before it loads the scene.
 
@@ -275,13 +277,14 @@ scene unloads. Neither plugin removes state owned by the other plugin.
 Run all tests with the release DLLs and the exact package bytes:
 
 1. Start PVE at `1100`. Confirm that extraction is locked at insertion.
-2. Move out of the insertion trigger. Kill all 10 through 15 enemies through
-   normal weapon damage.
+2. Exercise the briefing range, including exact 10 and exact 100. For the
+   capacity run, kill all 60 enemies through normal weapon damage.
 3. Confirm that the ATAK exfil icon activates at the north insertion.
 4. Return north. Confirm a 15-second extraction countdown.
 5. Confirm the Mission Successful After Action Report and Continue route.
 6. Start PVE again. Confirm one player above terrain, one current PVE owner,
-   10 through 15 grounded AI, and no `MAP LOADED !BUG!` loop.
+   the exact retained briefing count of grounded AI, and no
+   `MAP LOADED !BUG!` loop.
 7. Repeat at `0200` and confirm the same lifecycle.
 8. Die and use the shipped Restart Operation control. Confirm that the player,
    exfil, AI, navigation graph, and ATAK marker belong to the new generation.
@@ -294,4 +297,7 @@ The private release evidence directories are:
 ```
 
 Both captured the native Mission Successful screen after the insertion-area
-extraction. A direct player test also accepted the placement and flow.
+extraction at the former 10-through-15 range. A direct player test also
+accepted that placement and flow. Neither directory proves exact-100 capacity;
+the expanded run must add frame-time, memory, completion, restart, and teardown
+evidence before release support is claimed.

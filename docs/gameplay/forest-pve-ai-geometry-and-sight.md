@@ -2,13 +2,12 @@
 
 ## Purpose and evidence status
 
-This page records the exact Ukrainian Forest PVE AI contract in map package
-`0.3.21`, Forest companion `0.4.19`, Modded Operations `0.3.22`, and Operator
-Mod API `0.2.0-alpha.3`. The implementation and static evidence are
-`SUPPORTED` for the current accepted build. One fresh process completed an
-initial operation and the shipped Restart Operation route. Both runs reached
-the detailed Forest world contract, spawned 10 through 15 grounded enemies,
-and completed a 120-second native navigation/sight window.
+This page records the Ukrainian Forest PVE AI contract and distinguishes the
+accepted 10-through-15 runtime evidence from the current offline 10-through-100
+authoring candidate. The current source manifest is `0.3.25` and the companion
+source is `0.4.23`. Previous live runs reached the detailed Forest world
+contract, spawned 10 through 15 grounded enemies, and completed a 120-second
+native navigation/sight window. They do not prove the new 100-enemy ceiling.
 
 The profile affects only the PVE operation whose manifest contains it. The
 Forest PVP operation omits the profile. Vanilla operations and other map
@@ -25,28 +24,32 @@ different jobs:
 | TerrainData apron | `-47..47` | `-36..132` | `94 x 168 m` | Visual and collision continuity outside the wall. |
 
 The playable diagonal is `156.52 m`. The sorted solo player candidate is
-`Team1_Backup_Spawn_00`, approximately `(-7,12)`. The 32 PVE enemy candidates
-use four deterministic pockets centered at:
+`Team1_Backup_Spawn_00`, approximately `(-7,12)`. The current source authors
+240 ordinary PVE enemy candidates as a deterministic, staggered and
+independently jittered 20-by-12 field. It covers:
 
 ```text
-(-24,94)  (-11,107)  (11,107)  (24,94)
+X = -31.164 .. 31.149
+Z =  81.044 .. 115.670
+minimum pre-A* planar separation = 2.485 m
 ```
 
 The builder uses deterministic seed `0x71C0FFEE`. Distances from the solo
-player candidate to all 32 enemy candidates are:
+player candidate to all 240 ordinary enemy candidates are:
 
 | Statistic | Distance |
 | --- | ---: |
-| Minimum | `78.87 m` |
-| 25th percentile | `87.98 m` |
-| Median | `91.60 m` |
-| Mean | `90.72 m` |
-| 75th percentile | `94.52 m` |
-| Maximum | `101.79 m` |
+| Minimum | `69.08 m` |
+| 25th percentile | `79.43 m` |
+| Median | `88.30 m` |
+| Mean | `88.57 m` |
+| 75th percentile | `97.49 m` |
+| Maximum | `109.92 m` |
 
-Across every accepted player and enemy marker pair, the minimum is `77.31 m`,
-the median is `93.82 m`, the mean is `93.21 m`, and the maximum is `108.80 m`.
-These are horizontal world-space distances. They are the tuning input.
+These are horizontal world-space distances before live A* snapping. The
+companion rechecks ordinary-marker names and positions after snapping and
+fails readiness if the observed minimum is below `2.0 m`. The four HVT
+markers remain separate and do not contribute to ordinary enemy capacity.
 
 ## Exact package profile
 
@@ -68,10 +71,10 @@ The values have these bounded effects:
 
 | Field | Native destination | Reason |
 | --- | --- | --- |
-| `45 m` detection | `BrainAI.DetectionRange` and `EyesAI.DetectionRange` | It is less than the `77.31 m` minimum initial gap. The player is not detected at operation start only because of range. |
+| `45 m` detection | `BrainAI.DetectionRange` and `EyesAI.DetectionRange` | It remains below the `69.08 m` nearest ordinary candidate from the sorted solo insertion before A* snapping. |
 | `90 deg` FOV | `BrainAI.FOV` | It requires a meaningful forward cone while still allowing a searching contact to acquire a player. |
 | `-1 m` effective range | No write | `RaidManager.ApplyBotSpawnSettings` treats `-1` as preserve-prefab. The profile does not invent a weapon engagement cap. |
-| `38 m` wander | `BrainAI.WanderDistance` | It is less than half of the `78.87 m` nearest solo gap (`39.44 m`). One native wander choice can enter the central forest but cannot immediately jump past its midpoint. |
+| `38 m` wander | `BrainAI.WanderDistance` | It retains the accepted native search radius while allowing southern contacts to move into the central forest. Revalidate behavior at the expanded population. |
 | communications enabled | `BrainAI.useComms` | A contact can alert its group through the shipped system. |
 | counter-suppression disabled | `BrainAI.DoesCounterSuppression` | Forest AI does not receive the more aggressive suppression response. |
 
@@ -202,8 +205,8 @@ Operator Mod API, Modded Operations DLL, and Forest companion DLL.
 
 | Bundle | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `operator_ukrainian_forest` | `630326573` | `b58bf6c4e4bc7ddf4ad753f7496e3ca9a116c2aeb685428faeb8a83cc0c465a1` |
-| `operator_ukrainian_forest_scene` | `17613729` | `0e67bee91488c9f66f28454d15a177d0eda2debf6a7944c625932b334f1712a8` |
+| `operator_ukrainian_forest` | `631340591` | `64de83050b9239043fc2c230ba832474fbaa33b5d991855616ae777814ad63a0` |
+| `operator_ukrainian_forest_scene` | `17633893` | `04dc5ac36ef3f0b1d1f1588050102201d1bc6736595e7ac684b45a07070a6f98` |
 
 Principal source locations are:
 
@@ -236,7 +239,7 @@ Expected log fragments are:
 ```text
 aiProfile=dense-forest-balanced-v1(range=45.0m,fov=90.0,maxEffective=-1.0m,wander=38m,comms=True,counterSuppression=False)
 Forest vegetation sight cover enabled: authored=183, activeInForestHierarchy=183, expected=183, layer=18:AI_VisionBlock.
-Profiled PVE native AI contract: operation=community.ukrainian-forest.pve, profile=dense-forest-balanced-v1, source=<spawn|native-network-spawn>, brains=<10..15>, nativeInitialWanderDelay=<positiveMin>..<positiveMax>s, detection=45.0..45.0m, fov=90.0..90.0, wander=38..38m, idleWander=<N>/<N>, comms=<N>/<N>.
+Profiled PVE native AI contract: operation=community.ukrainian-forest.pve, profile=dense-forest-balanced-v1, source=<spawn|native-network-spawn>, brains=<10..60>, nativeInitialWanderDelay=<positiveMin>..<positiveMax>s, detection=45.0..45.0m, fov=90.0..90.0, wander=38..38m, idleWander=<N>/<N>, comms=<N>/<N>.
 Profiled PVE AI snapshot: operation=community.ukrainian-forest.pve, profile=dense-forest-balanced-v1, scheduled=<0|10|30|60|90|120>s, elapsed=<T>s, live=<N>, moved>=1m=<N>, movedTowardInsertion>=5m=<N>, movementMean=<M>m, movementMax=<M>m, actualSeenTarget=<N>, sameMaskSightProbe(vegetation=<N>,other=<N>,clearOrPlayer=<N>), states=<stateCounts>.
 ```
 

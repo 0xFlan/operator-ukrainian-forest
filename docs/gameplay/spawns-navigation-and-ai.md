@@ -9,13 +9,18 @@ It does not position an actor.
 ## PVE
 
 The north player area ends at Z 15. The south enemy area starts at Z 80. The
-map has 32 enemy markers and four HVT markers. The companion rejects a marker
-outside the wall, within the two-meter boundary clearance, off the A* graph,
-or far above/below the sampled terrain.
+map authoring candidate has 240 ordinary enemy markers and four separate HVT
+markers. The companion rejects a marker outside the wall, within the two-meter
+boundary clearance, off the A* graph, or far above/below the sampled terrain.
+After snapping ordinary markers to live walkable nodes, it also fails closed
+on duplicate names, duplicate planar positions, or less than 2.0 m planar
+separation. HVT markers are not counted as ordinary enemy capacity.
 
-The manifest declares `minEnemies=10` and `maxEnemies=15`. Modded Operations
-selects the inclusive host count. It filters installed armed AI prefabs and
-calls the shipped raid spawn method.
+The manifest declares `minEnemies=10` and `maxEnemies=60`. Modded Operations
+uses the integer briefing slider to select the inclusive host count, carries
+that exact confirmed value through restart, filters installed armed AI
+prefabs, and calls the shipped raid spawn method. The absolute framework and
+schema cap remains 100.
 
 Manifest `0.3.21` also declares the fixed, PVE-only
 `dense-forest-balanced-v1` profile. It uses 45 m detection, 90-degree FOV,
@@ -168,12 +173,17 @@ Clients do not choose another count. For this map:
 
 ```text
 minimum = 10
-maximum = 15
-available standard markers = 32
+maximum = 100
+available ordinary candidates = 240
+minimum authored planar separation = 2.485 m
+minimum required post-A* planar separation = 2.000 m
 ```
 
-The host count must be between 10 and 15 on every launch. It does not have to
-be the same across a changed package identity.
+The host count must be between 10 and 100 on every launch and cannot exceed
+the number of ordinary candidates that survive live A* validation. The
+240-marker source layout is an offline capacity candidate, not proof that a
+100-AI operation is stable. Exact-100 spawning, frame time, memory, completion,
+restart, and teardown still require live evidence.
 
 ## Exact PVP owner
 
